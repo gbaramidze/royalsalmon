@@ -11,10 +11,16 @@ export default async function TrackingPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ edit?: string }>;
+  searchParams: Promise<{ edit?: string; payment?: string }>;
 }) {
   const { id } = await params;
-  const { edit } = await searchParams;
+  const { edit, payment } = await searchParams;
 
-  return <TrackingView orderId={id} editMode={edit === '1'} />;
+  return (
+    <TrackingView
+      orderId={id}
+      editMode={edit === '1'}
+      paymentReturn={payment === 'success' || payment === 'failed' ? payment : undefined}
+    />
+  );
 }

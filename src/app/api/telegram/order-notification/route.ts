@@ -1,17 +1,21 @@
 import { NextResponse } from 'next/server';
-import { sendOrderNotification, sendStaffOrderNotification } from '@/lib/telegram';
 import { saveOrder } from '@/lib/orders';
 import { DELIVERY_ENABLED } from '@/lib/promos';
-import { normalizeOrder, OrderValidationError, sendOrderToPos } from '@/lib/posOrders';
+import { normalizeOrder, OrderValidationError } from '@/lib/posOrders';
 import { Order } from '@/types';
 import { getWebAppUser } from '@/lib/telegramWebApp';
-import { sendOrderSms } from '@/lib/orderSms';
+import { dispatchOrder } from '@/lib/orderDispatch';
+import { createFlittPayment, onlinePaymentsConfigured } from '@/lib/payments/flitt';
 
 export const dynamic = 'force-dynamic';
 
+const LANGS = ['ka', 'ru', 'en'] as const;
+
 /**
- * Place a site order: re-price it, send it to the restaurant POS (RestIQ),
- * keep it for the tracking page and confirm it to the customer in Telegram.
+ * Place a site order: re-price it, then
+ *  - cash: send it to the restaurant POS (RestIQ), keep it for the tracking page and confirm it to the customer;
+ *  - card: keep it as "awaiting payment" and return the Flitt checkout link. The restaurant gets it
+ *    only when Flitt confirms the payment (/api/payments/webhook).
  */
 export async function POST(req: Request) {
   try {
@@ -32,19 +36,38 @@ export async function POST(req: Request) {
     }
 
     // Placed from the bot's Mini App: Telegram-signed user, confirmation goes straight to their chat
-    const { telegramInitData, ...orderFields } = orderData;
+    const { telegramInitData, lang, ...orderFields } = orderData;
     const telegramUser = typeof telegramInitData === 'string' ? getWebAppUser(telegramInitData) : null;
+    const language = LANGS.includes(lang) ? (lang as (typeof LANGS)[number]) : 'ru';
 
-    const order: Order = { ...(await normalizeOrder(orderFields)), status: 'new' };
+    const paymentMethod: Order['paymentMethod'] = orderFields.paymentMethod === 'card_online' ? 'card_online' : 'cash';
+    if (paymentMethod === 'card_online' && !onlinePaymentsConfigured()) {
+      return NextResponse.json({
+        success: false,
+        error: 'Оплата картой онлайн сейчас недоступна. Выберите оплату при получении.'
+      }, { status: 400 });
+    }
+
+    const order: Order = { ...(await normalizeOrder({ ...orderFields, paymentMethod })), status: 'new' };
     if (telegramUser) {
       const tgLine = `Telegram: ${telegramUser.username ? '@' + telegramUser.username : 'id ' + telegramUser.id}`;
       order.notes = order.notes ? `${order.notes}\n${tgLine}` : tgLine;
     }
 
-    // 1. POS: this is how the restaurant learns about the order
-    const pos = await sendOrderToPos(order);
+    if (paymentMethod === 'card_online') {
+      // The webhook needs the stored order to check the amount, so a failed save stops here
+      await saveOrder(order);
+      const payment = await createFlittPayment({
+        orderId: order.id,
+        orderNumber: order.orderNumber,
+        amountGEL: order.total,
+        language,
+        merchantData: telegramUser ? { tg: telegramUser.id } : undefined,
+      });
+      return NextResponse.json({ success: true, order, paymentUrl: payment.url });
+    }
 
-    // 2. Order store for the tracking page (a failure here must not lose the POS order)
+    // Order store for the tracking page (a failure here must not lose the POS order)
     let saved = false;
     try {
       await saveOrder(order);
@@ -53,39 +76,16 @@ export async function POST(req: Request) {
       console.error('Failed to save order:', error);
     }
 
-    // 3. Staff chat: every new order, and the fallback when the POS didn't take it
-    let staffNotified = false;
-    try {
-      const staff = await sendStaffOrderNotification(order, pos);
-      staffNotified = Boolean(staff?.ok);
-      if (!staffNotified) console.error('Staff order notification failed:', staff);
-    } catch (error) {
-      console.error('Failed to send staff order notification:', error);
-    }
-
-    // The restaurant has the order if the POS took it or staff were told in Telegram;
-    // without a POS key, also if it was saved
-    const accepted = pos.ok || staffNotified || (Boolean(pos.skipped) && saved);
-    if (!accepted) {
+    const result = await dispatchOrder(order, { saved, telegramUserId: telegramUser?.id });
+    if (!result.accepted) {
       return NextResponse.json({
         success: false,
         error: 'Не удалось передать заказ в ресторан. Попробуйте ещё раз или позвоните нам.',
-        pos
+        pos: result.pos
       }, { status: 502 });
     }
 
-    // 4. Customer confirmation in Telegram (best effort)
-    let telegram: unknown = null;
-    try {
-      telegram = await sendOrderNotification(order, telegramUser?.id);
-    } catch (error) {
-      console.error('Failed to send Telegram order notification:', error);
-    }
-
-    // 5. Customer confirmation by SMS (best effort, Georgian numbers only)
-    const sms = await sendOrderSms('placed', order);
-
-    return NextResponse.json({ success: true, order, pos, saved, staffNotified, telegram, sms });
+    return NextResponse.json({ success: true, order, saved, ...result });
   } catch (error) {
     if (error instanceof OrderValidationError) {
       return NextResponse.json({ success: false, error: error.message }, { status: 400 });

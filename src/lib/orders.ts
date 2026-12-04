@@ -66,6 +66,8 @@ export interface TrackingView {
   posConfirmed: boolean | null;
   /** Why the restaurant rejected the order, if it said */
   rejectionReason: string | null;
+  paymentMethod: Order['paymentMethod'];
+  paymentStatus: Order['paymentStatus'];
 }
 
 // ---------------------------------------------------------------------------
@@ -240,6 +242,34 @@ export async function listOrders(limit = 200): Promise<StoredOrder[]> {
   return (rows as OrderRow[]).map(fromRow);
 }
 
+/**
+ * Mark a card order paid. Returns the order only for the call that actually flipped it,
+ * so a repeated Flitt callback never sends the order to the kitchen twice.
+ */
+export async function markOrderPaid(id: string): Promise<StoredOrder | null> {
+  const updated = check(
+    await getSupabase().from('orders').update({ payment_status: 'paid' }).eq('id', id).neq('payment_status', 'paid').select('id'),
+    'mark order paid'
+  ) ?? [];
+  return updated.length ? getOrder(id) : null;
+}
+
+/** A final failed payment; never touches an order that is already paid */
+export async function markOrderPaymentFailed(id: string): Promise<void> {
+  check(
+    await getSupabase().from('orders').update({ payment_status: 'failed' }).eq('id', id).eq('payment_status', 'pending'),
+    'mark payment failed'
+  );
+}
+
+/** A new payment attempt after a failed one */
+export async function markOrderPaymentPending(id: string): Promise<void> {
+  check(
+    await getSupabase().from('orders').update({ payment_status: 'pending' }).eq('id', id).eq('payment_status', 'failed'),
+    'reset payment status'
+  );
+}
+
 /** Road driving time for the ETA, looked up only when the courier is about to leave */
 export async function roadMinutesFromKitchen(id: string, status: OrderStatus): Promise<number | undefined> {
   if (status !== 'in_delivery') return undefined;
@@ -327,6 +357,8 @@ export function toTrackingView(order: StoredOrder): TrackingView {
     complaintsCount: order.complaintsCount,
     posConfirmed: null,
     rejectionReason: null,
+    paymentMethod: order.paymentMethod,
+    paymentStatus: order.paymentStatus,
   };
 }
 

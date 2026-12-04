@@ -12,6 +12,8 @@ import RoyalSalmonLogo from '@/components/RoyalSalmonLogo';
 interface TrackingViewProps {
   orderId: string;
   editMode?: boolean;
+  /** Back from the Flitt payment page */
+  paymentReturn?: 'success' | 'failed';
 }
 
 const POLL_INTERVAL_MS = 8000;
@@ -342,7 +344,60 @@ function ComplaintForm({ order, onSent, onCancel }: { order: TrackingData; onSen
   );
 }
 
-export default function TrackingView({ orderId, editMode = false }: TrackingViewProps) {
+/** Card order that Flitt hasn't confirmed yet: pay (again) instead of the kitchen status */
+function PaymentCard({ order, paymentReturn }: { order: TrackingData; paymentReturn?: 'success' | 'failed' }) {
+  const [isOpening, setIsOpening] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const failed = order.paymentStatus === 'failed' || paymentReturn === 'failed';
+  // Flitt said "approved" to the browser; its server callback usually lands a few seconds later
+  const confirming = paymentReturn === 'success' && order.paymentStatus === 'pending';
+
+  async function pay() {
+    setIsOpening(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/orders/${encodeURIComponent(order.id)}/pay`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ lang: 'ru' }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.paymentUrl) throw new Error(data?.error || `HTTP ${res.status}`);
+      window.location.assign(data.paymentUrl);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+      setIsOpening(false);
+    }
+  }
+
+  if (confirming) {
+    return (
+      <section className="tracking-card tracking-card--center">
+        <div className="tracking-emoji">💳</div>
+        <h1 className="tracking-title">Проверяем оплату…</h1>
+        <p className="tracking-subtitle">Банк подтверждает платёж — обычно это несколько секунд. Страница обновится сама.</p>
+      </section>
+    );
+  }
+
+  return (
+    <section className="tracking-card tracking-card--center">
+      <div className="tracking-emoji">{failed ? '⚠️' : '💳'}</div>
+      <h1 className="tracking-title">{failed ? 'Оплата не прошла' : 'Заказ ожидает оплаты'}</h1>
+      <p className="tracking-subtitle">
+        {failed
+          ? 'Деньги не списаны. Попробуйте ещё раз или другую карту — заказ уйдёт на кухню сразу после оплаты.'
+          : 'Заказ уйдёт на кухню сразу после оплаты картой.'}
+      </p>
+      <button type="button" className="tracking-call-btn" onClick={pay} disabled={isOpening}>
+        {isOpening ? 'Открываем оплату…' : `Оплатить ${order.total} GEL`}
+      </button>
+      {error && <p className="tracking-note">{error}</p>}
+    </section>
+  );
+}
+
+export default function TrackingView({ orderId, editMode = false, paymentReturn }: TrackingViewProps) {
   const [order, setOrder] = useState<TrackingData | null>(null);
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'not_found' | 'error'>('loading');
   const [now, setNow] = useState(() => Date.now());
@@ -393,6 +448,8 @@ export default function TrackingView({ orderId, editMode = false }: TrackingView
     : ['Принят', 'Готовится', 'В пути', 'Доставлен'];
   const activeStep = order ? ['new', 'preparing', 'in_delivery', 'completed'].indexOf(order.status) : -1;
   const delivery = order?.status === 'in_delivery' && !isPickup ? getDeliveryProgress(order, now) : null;
+  const awaitingPayment =
+    order?.paymentMethod === 'card_online' && order.paymentStatus !== 'paid' && order.status !== 'cancelled';
 
   return (
     <main className="tracking-page">
@@ -448,7 +505,13 @@ export default function TrackingView({ orderId, editMode = false }: TrackingView
             </section>
           )}
 
+          {awaitingPayment ? (
+            <PaymentCard order={order} paymentReturn={paymentReturn} />
+          ) : (
           <section className="tracking-card tracking-card--center">
+            {order.paymentStatus === 'paid' && order.paymentMethod === 'card_online' && order.status === 'new' && (
+              <p className="tracking-paid-badge"><Check size={14} /> Оплачено картой</p>
+            )}
             {order.status === 'new' && (
               <>
                 <div className="tracking-emoji">🧾</div>
@@ -516,6 +579,7 @@ export default function TrackingView({ orderId, editMode = false }: TrackingView
               </>
             )}
           </section>
+          )}
 
           {order.status === 'completed' && (
             isComplaintOpen ? (
@@ -542,7 +606,7 @@ export default function TrackingView({ orderId, editMode = false }: TrackingView
             )
           )}
 
-          {order.status !== 'cancelled' && (
+          {order.status !== 'cancelled' && !awaitingPayment && (
             <ol className="tracking-steps">
               {steps.map((label, i) => {
                 // The last step is finished as soon as it is reached

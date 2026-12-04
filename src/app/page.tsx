@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { fetchLiveMenu } from '@/lib/api';
 import StorefrontView from '@/components/StorefrontView';
+import { onlinePaymentsConfigured } from '@/lib/payments/flitt';
 
 export const metadata: Metadata = {
   title: 'Royal Salmon | Доставка суши и роллов в Батуми',
@@ -14,5 +15,5 @@ export default async function Page() {
   // Pre-load menu on the server side (SSR) from RestIQ live API
   const categories = await fetchLiveMenu();
 
-  return <StorefrontView initialCategories={categories} />;
+  return <StorefrontView initialCategories={categories} cardPaymentEnabled={onlinePaymentsConfigured()} />;
 }

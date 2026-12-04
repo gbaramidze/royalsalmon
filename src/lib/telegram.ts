@@ -466,7 +466,8 @@ export async function sendOrderNotification(order: OrderNotificationData, knownC
     ? `🛵 <b>Доставка:</b> ${order.address}${mapsLink}` 
     : `🛍️ <b>Самовывоз:</b> ${order.address}`;
 
-  const paymentMethodLabel = order.paymentMethod === 'cash' ? 'Наличные' : 'Картой при получении';
+  const paymentMethodLabel =
+    order.paymentStatus === 'paid' ? 'Картой онлайн' : order.paymentMethod === 'cash' ? 'Наличные' : 'Картой при получении';
 
   const text = 
     `👑 <b>Royal Salmon — Заказ успешно оформлен!</b>\n\n` +
@@ -478,7 +479,7 @@ export async function sendOrderNotification(order: OrderNotificationData, knownC
     (order.deliveryType === 'delivery'
       ? (order.deliveryFee > 0 ? `📦 <b>Доставка:</b> ${order.deliveryFee.toFixed(2)} GEL\n` : `📦 <b>Доставка:</b> Бесплатно\n`)
       : '') +
-    `🧾 <b>ИТОГО К ОПЛАТЕ:</b> <b>${order.total.toFixed(2)} GEL</b>\n\n` +
+    `🧾 <b>${order.paymentStatus === 'paid' ? 'ИТОГО (оплачено)' : 'ИТОГО К ОПЛАТЕ'}:</b> <b>${order.total.toFixed(2)} GEL</b>\n\n` +
     `${deliveryText}\n` +
     `💳 <b>Способ оплаты:</b> ${paymentMethodLabel} (${order.paymentStatus === 'paid' ? 'Оплачено ✅' : 'Ожидает оплаты ⏳'})\n` +
     (order.notes ? `📝 <b>Комментарий:</b> ${order.notes}\n\n` : `\n`) +
@@ -526,7 +527,9 @@ export async function sendStaffOrderNotification(
     `${itemsList}\n\n` +
     (order.deliveryFee > 0 ? `Доставка: ${order.deliveryFee.toFixed(2)} GEL\n` : '') +
     `<b>Итого: ${order.total.toFixed(2)} GEL</b>\n` +
-    `💳 ${order.paymentMethod === 'cash' ? 'Наличные' : 'Картой'} при получении\n` +
+    (order.paymentStatus === 'paid'
+      ? `💳 <b>ОПЛАЧЕНО ОНЛАЙН ✅</b> — деньги не брать\n`
+      : `💳 ${order.paymentMethod === 'cash' ? 'Наличные' : 'Картой'} при получении\n`) +
     (order.notes ? `\n📝 ${escapeHtml(order.notes)}\n` : '') +
     `\n${posLine}`;
 

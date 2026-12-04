@@ -37,7 +37,6 @@ import {
   GIFT_ROLL_FROM,
   BIRTHDAY_DISCOUNT_PERCENT,
   BIRTHDAY_DAYS_AFTER,
-  CARD_PAYMENT_ENABLED,
   getDeliveryFee,
   isExtrasCategory,
   isSetCategory,
@@ -65,9 +64,12 @@ const extraImage = (item: MenuItem) => {
 
 interface StorefrontViewProps {
   initialCategories: ItemCategory[];
+  /** Flitt keys are set on the server: online card payment is offered */
+  cardPaymentEnabled?: boolean;
 }
 
-export default function StorefrontView({ initialCategories }: StorefrontViewProps) {
+export default function StorefrontView({ initialCategories, cardPaymentEnabled = false }: StorefrontViewProps) {
+  const CARD_PAYMENT_ENABLED = cardPaymentEnabled;
   const [lang, setLang] = useState<Language>('ru');
   const [deliveryMode, setDeliveryMode] = useState<'delivery' | 'pickup'>(DELIVERY_ENABLED ? 'delivery' : 'pickup');
   const [address, setAddress] = useState<string>('Батуми, ул. Джавахишвили, 9');
@@ -866,11 +868,12 @@ export default function StorefrontView({ initialCategories }: StorefrontViewProp
 
       // Send the order to the restaurant (POS) and wait: the cart is kept if it didn't get through
       let placedOrder: Order = newOrder;
+      let paymentUrl = '';
       try {
         const res = await fetch('/api/telegram/order-notification', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(tgInitData ? { ...newOrder, telegramInitData: tgInitData } : newOrder)
+          body: JSON.stringify({ ...newOrder, lang, ...(tgInitData ? { telegramInitData: tgInitData } : {}) })
         });
         const data = await res.json().catch(() => null);
         if (!res.ok || !data?.success) {
@@ -878,6 +881,10 @@ export default function StorefrontView({ initialCategories }: StorefrontViewProp
         }
         // Server re-prices the order from the live menu
         if (data.order) placedOrder = data.order;
+        // Card: off to the Flitt payment page. The cart is cleared there, the order goes to the kitchen once paid
+        if (data.paymentUrl) {
+          paymentUrl = String(data.paymentUrl);
+        }
       } catch (err) {
         console.error('Failed to place order:', err);
         setIsPaying(false);
@@ -916,6 +923,13 @@ export default function StorefrontView({ initialCategories }: StorefrontViewProp
         } catch (err) {
           console.warn('Failed to save customer profile:', err);
         }
+      }
+
+      if (paymentUrl) {
+        // Keep the button in its "connecting to the bank" state while the payment page loads
+        setCart({});
+        window.location.assign(paymentUrl);
+        return;
       }
 
       setIsPaying(false);

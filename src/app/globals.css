@@ -2803,6 +2803,31 @@ body.modal-open {
   text-decoration: none;
 }
 
+button.tracking-call-btn {
+  width: 100%;
+  border: none;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+button.tracking-call-btn:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
+
+.tracking-paid-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 auto 4px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--system-green-light);
+  color: var(--system-green);
+  font-size: 12px;
+  font-weight: 700;
+}
+
 .tracking-call-link {
   display: flex;
   align-items: center;

@@ -5,9 +5,6 @@
 /** Courier delivery is temporarily switched off: orders are pickup-only. Set to true to bring it back. */
 export const DELIVERY_ENABLED = false;
 
-/** Online card payment isn't connected to a bank yet: shown as "coming soon", customers pay on pickup */
-export const CARD_PAYMENT_ENABLED = false;
-
 /** Delivery fee below the free-delivery threshold */
 export const DELIVERY_FEE = 5;
 /** Delivery is free from this subtotal (GEL) */

@@ -19,7 +19,7 @@ export class OrderValidationError extends Error {}
 /**
  * Re-price the order from the live menu so the browser can't change prices,
  * recompute the delivery fee and totals, and mark the gift roll.
- * Nothing is paid on the site yet, so the order is always "pending" payment.
+ * A new order is always "pending" payment: only the Flitt callback marks it paid.
  */
 export async function normalizeOrder(order: Order): Promise<Order> {
   const categories = await fetchLiveMenu();
@@ -101,7 +101,7 @@ export async function sendOrderToPos(order: Order): Promise<PosOrderResult> {
 
   const comment = [
     `Сайт, заказ #${order.orderNumber}`,
-    'Оплата при получении',
+    order.paymentStatus === 'paid' ? 'ОПЛАЧЕНО ОНЛАЙН картой (Flitt)' : 'Оплата при получении',
     order.notes,
   ].filter(Boolean).join('. ');
 
@@ -114,10 +114,9 @@ export async function sendOrderToPos(order: Order): Promise<PosOrderResult> {
       ...(order.deliveryType === 'delivery' ? { address: order.address.slice(0, 300) } : {}),
     },
     comment: comment.slice(0, 500),
-    // Online card payment isn't connected to a bank yet: never send is_paid / "online",
-    // or the POS would accept the order as paid and staff would be told not to take money
-    payment_type: order.paymentMethod === 'cash' ? 'cash' : 'card',
-    is_paid: false,
+    // Only an order Flitt confirmed is sent as paid: the POS then tells staff not to take money
+    payment_type: order.paymentStatus === 'paid' ? 'online' : order.paymentMethod === 'cash' ? 'cash' : 'card',
+    is_paid: order.paymentStatus === 'paid',
     items,
   };
 
