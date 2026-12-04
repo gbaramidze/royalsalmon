@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { saveOrder } from '@/lib/orders';
-import { DELIVERY_ENABLED } from '@/lib/promos';
+import { CARD_PAYMENT_PUBLIC, DELIVERY_ENABLED } from '@/lib/promos';
 import { normalizeOrder, OrderValidationError } from '@/lib/posOrders';
 import { Order } from '@/types';
 import { getWebAppUser } from '@/lib/telegramWebApp';
@@ -36,12 +36,13 @@ export async function POST(req: Request) {
     }
 
     // Placed from the bot's Mini App: Telegram-signed user, confirmation goes straight to their chat
-    const { telegramInitData, lang, ...orderFields } = orderData;
+    const { telegramInitData, lang, testCard, ...orderFields } = orderData;
     const telegramUser = typeof telegramInitData === 'string' ? getWebAppUser(telegramInitData) : null;
     const language = LANGS.includes(lang) ? (lang as (typeof LANGS)[number]) : 'ru';
 
     const paymentMethod: Order['paymentMethod'] = orderFields.paymentMethod === 'card_online' ? 'card_online' : 'cash';
-    if (paymentMethod === 'card_online' && !onlinePaymentsConfigured()) {
+    // Before the launch only test links (?test=card) may pay by card
+    if (paymentMethod === 'card_online' && (!onlinePaymentsConfigured() || (!CARD_PAYMENT_PUBLIC && testCard !== true))) {
       return NextResponse.json({
         success: false,
         error: 'Оплата картой онлайн сейчас недоступна. Выберите оплату при получении.'

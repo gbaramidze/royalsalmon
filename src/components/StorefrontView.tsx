@@ -37,6 +37,7 @@ import {
   GIFT_ROLL_FROM,
   BIRTHDAY_DISCOUNT_PERCENT,
   BIRTHDAY_DAYS_AFTER,
+  CARD_PAYMENT_PUBLIC,
   getDeliveryFee,
   isExtrasCategory,
   isSetCategory,
@@ -69,7 +70,9 @@ interface StorefrontViewProps {
 }
 
 export default function StorefrontView({ initialCategories, cardPaymentEnabled = false }: StorefrontViewProps) {
-  const CARD_PAYMENT_ENABLED = cardPaymentEnabled;
+  // Before the public launch card payment is offered only on links with ?test=card (kept for this browser tab)
+  const [cardTestMode, setCardTestMode] = useState(false);
+  const CARD_PAYMENT_ENABLED = cardPaymentEnabled && (CARD_PAYMENT_PUBLIC || cardTestMode);
   const [lang, setLang] = useState<Language>('ru');
   const [deliveryMode, setDeliveryMode] = useState<'delivery' | 'pickup'>(DELIVERY_ENABLED ? 'delivery' : 'pickup');
   const [address, setAddress] = useState<string>('Батуми, ул. Джавахишвили, 9');
@@ -210,6 +213,22 @@ export default function StorefrontView({ initialCategories, cardPaymentEnabled =
       console.warn('Failed to restore customer profile:', err);
     }
   }, []);
+
+  // Card payment test mode: ?test=card turns it on for this tab, ?test=off turns it off
+  useEffect(() => {
+    if (!cardPaymentEnabled || CARD_PAYMENT_PUBLIC) return;
+    try {
+      const test = new URLSearchParams(window.location.search).get('test');
+      if (test === 'card') sessionStorage.setItem('rs_test_card', '1');
+      if (test === 'off') sessionStorage.removeItem('rs_test_card');
+      if (sessionStorage.getItem('rs_test_card') === '1') {
+        setCardTestMode(true);
+        setPaymentMethod('card_online');
+      }
+    } catch {
+      // storage blocked: no test mode
+    }
+  }, [cardPaymentEnabled]);
 
   // Show search on scroll UP, hide on scroll DOWN (with hysteresis & transition cooldown)
   useEffect(() => {
@@ -873,7 +892,12 @@ export default function StorefrontView({ initialCategories, cardPaymentEnabled =
         const res = await fetch('/api/telegram/order-notification', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...newOrder, lang, ...(tgInitData ? { telegramInitData: tgInitData } : {}) })
+          body: JSON.stringify({
+            ...newOrder,
+            lang,
+            ...(cardTestMode ? { testCard: true } : {}),
+            ...(tgInitData ? { telegramInitData: tgInitData } : {}),
+          })
         });
         const data = await res.json().catch(() => null);
         if (!res.ok || !data?.success) {
