@@ -3346,3 +3346,8 @@ button.tracking-call-btn:disabled {
   opacity: 0.6;
   cursor: not-allowed;
 }
+
+/* Legal pages: header gets crowded on phones, keep back link + language switch */
+@media (max-width: 479px) {
+  .legal-logo { display: none; }
+}

@@ -1357,13 +1357,18 @@ export default function StorefrontView({ initialCategories, cardPaymentEnabled =
               </div>
               <ul className="footer-links-list">
                 <li>
-                  <Link href="/privacy" className="footer-link">
+                  <Link href={`/privacy?lang=${lang}`} className="footer-link">
                     {lang === 'ru' ? 'Политика конфиденциальности' : lang === 'ka' ? 'კონფიდენციალურობის პოლიტიკა' : 'Privacy Policy'}
                   </Link>
                 </li>
                 <li>
-                  <Link href="/terms" className="footer-link">
+                  <Link href={`/terms?lang=${lang}`} className="footer-link">
                     {lang === 'ru' ? 'Пользовательское соглашение' : lang === 'ka' ? 'წესები და პირობები' : 'Terms & Conditions'}
+                  </Link>
+                </li>
+                <li>
+                  <Link href={`/refund-policy?lang=${lang}`} className="footer-link">
+                    {lang === 'ru' ? 'Отмена и возврат средств' : lang === 'ka' ? 'გაუქმება და თანხის დაბრუნება' : 'Cancellation & Refunds'}
                   </Link>
                 </li>
               </ul>
@@ -1375,9 +1380,11 @@ export default function StorefrontView({ initialCategories, cardPaymentEnabled =
               © {new Date().getFullYear()} Royal Salmon Batumi. {lang === 'ru' ? 'Все права защищены.' : lang === 'ka' ? 'ყველა უფლება დაცულია.' : 'All rights reserved.'}
             </div>
             <div className="footer-bottom-links">
-              <Link href="/privacy">Privacy Policy</Link>
+              <Link href={`/privacy?lang=${lang}`}>Privacy Policy</Link>
               <span>•</span>
-              <Link href="/terms">Terms & Conditions</Link>
+              <Link href={`/terms?lang=${lang}`}>Terms & Conditions</Link>
+              <span>•</span>
+              <Link href={`/refund-policy?lang=${lang}`}>Refund Policy</Link>
             </div>
           </div>
         </footer>
@@ -2288,6 +2295,21 @@ export default function StorefrontView({ initialCategories, cardPaymentEnabled =
                       : isPaying ? 'Соединение с банком...' : t('proceedToBank', { amount: total })}</span>
                     <span>{total} GEL</span>
                   </button>
+                  <p style={{ fontSize: 11, lineHeight: 1.45, color: 'var(--text-muted)', textAlign: 'center', margin: '8px 0 0' }}>
+                    {lang === 'ru' ? 'Оформляя заказ, вы соглашаетесь с ' : lang === 'ka' ? 'შეკვეთის გაფორმებით ეთანხმებით ' : 'By placing an order you agree to the '}
+                    <Link href={`/terms?lang=${lang}`} target="_blank" style={{ color: 'inherit', textDecoration: 'underline' }}>
+                      {lang === 'ru' ? 'условиями' : lang === 'ka' ? 'წესებსა და პირობებს' : 'Terms'}
+                    </Link>
+                    {', '}
+                    <Link href={`/privacy?lang=${lang}`} target="_blank" style={{ color: 'inherit', textDecoration: 'underline' }}>
+                      {lang === 'ru' ? 'политикой конфиденциальности' : lang === 'ka' ? 'კონფიდენციალურობის პოლიტიკას' : 'Privacy Policy'}
+                    </Link>
+                    {lang === 'ru' ? ' и ' : lang === 'ka' ? ' და ' : ' and '}
+                    <Link href={`/refund-policy?lang=${lang}`} target="_blank" style={{ color: 'inherit', textDecoration: 'underline' }}>
+                      {lang === 'ru' ? 'правилами возврата' : lang === 'ka' ? 'თანხის დაბრუნების პოლიტიკას' : 'Refund Policy'}
+                    </Link>
+                    .
+                  </p>
                 </div>
               </>
             )}

@@ -1,4 +1,1 @@
-import TermsPage, { metadata } from '../terms/page';
-
-export { metadata };
-export default TermsPage;
+export { default, generateMetadata } from '../terms/page';
