@@ -3351,3 +3351,93 @@ button.tracking-call-btn:disabled {
 @media (max-width: 479px) {
   .legal-logo { display: none; }
 }
+
+/* ===== New Year countdown banner ===== */
+.ny-banner {
+  position: relative;
+  overflow: hidden;
+  margin: 14px 0 0;
+  padding: 18px 16px 14px;
+  border-radius: 20px;
+  background: radial-gradient(circle at 1px 1px, rgba(180, 140, 60, 0.14) 1px, transparent 0) 0 0 / 22px 22px, #FFF8EC;
+  border: 1px solid #F1DDB4;
+  box-shadow: 0 6px 20px rgba(120, 80, 20, 0.08);
+}
+.ny-banner__flake {
+  position: absolute;
+  color: #C99A3B;
+  opacity: 0.35;
+  pointer-events: none;
+  animation: ny-flake 6s ease-in-out infinite;
+}
+.ny-banner__flake--1 { top: 10px; right: 16px; font-size: 26px; }
+.ny-banner__flake--2 { top: 46%; right: 34%; font-size: 14px; animation-delay: -2s; }
+.ny-banner__flake--3 { bottom: 64px; left: 10px; font-size: 12px; animation-delay: -4s; }
+@keyframes ny-flake {
+  0%, 100% { transform: translateY(0) rotate(0); }
+  50% { transform: translateY(6px) rotate(40deg); }
+}
+.ny-banner__head { display: flex; align-items: center; gap: 12px; padding-right: 30px; }
+.ny-banner__emoji {
+  flex-shrink: 0;
+  width: 54px; height: 54px;
+  display: grid; place-items: center;
+  font-size: 32px;
+  border-radius: 16px;
+  background: linear-gradient(160deg, #D93A3A, #A11F27);
+  box-shadow: 0 6px 14px rgba(161, 31, 39, 0.3);
+}
+.ny-banner__title { margin: 0; font-size: 19px; font-weight: 900; line-height: 1.15; color: #1F1A14; }
+.ny-banner__subtitle { margin: 4px 0 0; font-size: 13px; color: #6B6255; line-height: 1.35; }
+.ny-banner__label { margin: 14px 0 8px; font-size: 13px; font-weight: 800; color: #3B342A; }
+.ny-banner__timer {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  padding: 6px;
+  border-radius: 16px;
+  background: linear-gradient(160deg, #1C4A36, #12352A);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.ny-banner__cell {
+  display: flex; flex-direction: column; align-items: flex-start;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+.ny-banner__num {
+  font-size: 26px; font-weight: 900; line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: #F5D58A;
+  text-shadow: 0 0 12px rgba(245, 213, 138, 0.35);
+}
+.ny-banner__unit { margin-top: 4px; font-size: 11px; font-weight: 600; color: rgba(255, 255, 255, 0.7); }
+.ny-banner__cta {
+  width: 100%;
+  margin-top: 12px;
+  padding: 14px 18px;
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  border: none; border-radius: 999px;
+  background: linear-gradient(180deg, #FFD24A, #FFB800);
+  color: #1F1A14;
+  font-size: 15px; font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 6px 16px rgba(255, 184, 0, 0.35);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.ny-banner__cta:hover { transform: translateY(-1px); box-shadow: 0 8px 20px rgba(255, 184, 0, 0.45); }
+.ny-banner__cta:active { transform: scale(0.98); }
+.ny-banner__cta:focus-visible { outline: 3px solid #1C4A36; outline-offset: 2px; }
+.ny-banner__phone { display: block; margin-top: 10px; text-align: center; font-size: 12px; color: #6B6255; text-decoration: none; }
+.ny-banner__phone strong { color: #1C4A36; }
+@media (min-width: 768px) {
+  .ny-banner { padding: 22px 24px 16px; }
+  .ny-banner__title { font-size: 24px; }
+  .ny-banner__num { font-size: 34px; }
+  .ny-banner__cell { padding: 12px 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ny-banner__flake { animation: none; }
+  .ny-banner__cta { transition: none; }
+}

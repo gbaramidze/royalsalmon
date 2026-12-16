@@ -43,6 +43,7 @@ import {
   isSetCategory,
 } from '@/lib/promos';
 import { RoyalSalmonLogo } from '@/components/RoyalSalmonLogo';
+import NewYearCountdown from '@/components/NewYearCountdown';
 import { PaymentBadges, VisaLogo, MastercardLogo } from '@/components/PaymentLogos';
 import AddressMapPicker from '@/components/AddressMapPicker';
 
@@ -1128,6 +1129,15 @@ export default function StorefrontView({ initialCategories, cardPaymentEnabled =
             🏬 {t('deliveryPausedNotice')}
           </div>
         )}
+
+        {/* New Year countdown (hides itself after midnight Jan 1) */}
+        <NewYearCountdown
+          lang={lang}
+          onCta={() => {
+            const target = menuCategories.find(cat => isSetCategory(cat.slug)) || menuCategories[0];
+            if (target) scrollToCategory(target.slug);
+          }}
+        />
 
         {/* 4. Promo Banner */}
         <div className="promo-slider">

@@ -9,7 +9,7 @@ export const DELIVERY_ENABLED = false;
  * Online card payment (Flitt) for everyone. While false it works only on site links with ?test=card,
  * so the payment flow can be tested on the live site. Set to true to launch it for all customers.
  */
-export const CARD_PAYMENT_PUBLIC = false;
+export const CARD_PAYMENT_PUBLIC = true;
 
 /** Delivery fee below the free-delivery threshold */
 export const DELIVERY_FEE = 5;
