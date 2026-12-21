@@ -2,8 +2,11 @@
  * Shop-wide ordering rules and promotions (shared by the storefront, server routes and the bot).
  */
 
-/** Courier delivery is temporarily switched off: orders are pickup-only. Set to true to bring it back. */
-export const DELIVERY_ENABLED = false;
+/**
+ * Delivery (by Yandex Taxi, called by staff). Paid online by card only, so without the Flitt keys
+ * the site offers pickup only. Set to false to pause delivery.
+ */
+export const DELIVERY_ENABLED = true;
 
 /**
  * Online card payment (Flitt) for everyone. While false it works only on site links with ?test=card,
@@ -11,10 +14,8 @@ export const DELIVERY_ENABLED = false;
  */
 export const CARD_PAYMENT_PUBLIC = true;
 
-/** Delivery fee below the free-delivery threshold */
+/** Flat delivery fee (GEL), whatever the order total */
 export const DELIVERY_FEE = 5;
-/** Delivery is free from this subtotal (GEL) */
-export const FREE_DELIVERY_FROM = 120;
 
 /** One free roll from this subtotal (GEL); the restaurant picks which roll. Sets don't count toward it. */
 export const GIFT_ROLL_FROM = 100;
@@ -44,5 +45,5 @@ export function isExtrasCategory(category: { slug: string; name: { ru: string; e
 
 export function getDeliveryFee(deliveryType: 'delivery' | 'pickup', subtotal: number): number {
   if (deliveryType !== 'delivery' || subtotal <= 0) return 0;
-  return subtotal < FREE_DELIVERY_FROM ? DELIVERY_FEE : 0;
+  return DELIVERY_FEE;
 }

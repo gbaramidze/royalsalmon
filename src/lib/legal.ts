@@ -2,7 +2,7 @@
  * Texts of the legal pages (Terms, Privacy, Refund policy) in Georgian, English and Russian.
  * `**bold**` inside a string is shown in bold.
  */
-import { DELIVERY_FEE, FREE_DELIVERY_FROM } from '@/lib/promos';
+import { DELIVERY_FEE } from '@/lib/promos';
 
 export type LegalLang = 'ka' | 'en' | 'ru';
 export type LegalDocId = 'terms' | 'privacy' | 'refund';
@@ -33,9 +33,9 @@ export const LEGAL_PATHS: Record<LegalDocId, string> = {
 };
 
 export const EFFECTIVE_DATE: Record<LegalLang, string> = {
-  ka: '11 დეკემბერი, 2026',
-  en: 'December 11, 2026',
-  ru: '11 декабря 2026 г.',
+  ka: '21 დეკემბერი, 2026',
+  en: 'December 21, 2026',
+  ru: '21 декабря 2026 г.',
 };
 
 export const CONTACTS = {
@@ -133,7 +133,6 @@ export const UI: Record<LegalLang, {
 };
 
 const fee = DELIVERY_FEE;
-const freeFrom = FREE_DELIVERY_FROM;
 
 export const LEGAL_DOCS: Record<LegalDocId, Record<LegalLang, LegalDoc>> = {
   // ---------------------------------------------------------------- TERMS
@@ -166,7 +165,8 @@ export const LEGAL_DOCS: Record<LegalDocId, Record<LegalLang, LegalDoc>> = {
             { p: 'ყველა ფასი მითითებულია საქართველოს ეროვნულ ვალუტაში — **ლარში (GEL)**. საბოლოო თანხა (კერძები, დამატებები და მიტანის ღირებულება) ნაჩვენებია კალათაში შეკვეთის დადასტურებამდე.' },
             { ul: [
               '**ონლაინ ბარათით:** Visa და Mastercard ბარათებით გადახდა ხორციელდება საგადახდო სისტემა **Flitt**-ის დაცულ გვერდზე, 3-D Secure ავთენტიფიკაციით. Royal Salmon არ იღებს და არ ინახავს ბარათის მონაცემებს.',
-              '**ადგილზე:** ნაღდი ფულით ან ბარათით შეკვეთის მიღებისას.',
+              '**ადგილზე (მხოლოდ გატანისას):** ნაღდი ფულით ან ბარათით შეკვეთის მიღებისას.',
+              '**მიტანის შეკვეთები** იხდება მხოლოდ ონლაინ ბარათით: კერძებისა და მიტანის ღირებულება ერთად ჩამოიჭრება შეკვეთის გაფორმებისას.',
             ] },
             { p: 'თუ გადახდა ვერ განხორციელდა ან გაუქმდა, შეკვეთა არ მზადდება. გადახდის განმეორება შესაძლებელია შეკვეთის სტატუსის გვერდიდან.' },
           ],
@@ -175,7 +175,7 @@ export const LEGAL_DOCS: Record<LegalDocId, Record<LegalLang, LegalDoc>> = {
           title: '4. მიტანა და გატანა',
           blocks: [
             { ul: [
-              `**მიტანის ზონა:** ქ. ბათუმი. მიტანის ღირებულებაა ${fee} ლარი; ${freeFrom} ლარიდან შეკვეთის მიტანა უფასოა.`,
+              `**მიტანის ზონა:** ქ. ბათუმი. შეკვეთა მიაქვს Yandex Taxi-ს, მიტანის ღირებულებაა ${fee} ლარი.`,
               '**სავარაუდო დრო:** საშუალოდ 35–60 წუთი შეკვეთის დადასტურებიდან. დატვირთულ საათებში ან ცუდი ამინდის დროს დრო შეიძლება გაიზარდოს — ამის შესახებ მომხმარებელს ვატყობინებთ.',
               `**გატანა:** შეკვეთის აღება შესაძლებელია რესტორანში: ${CONTACTS.address.ka}.`,
               'მიტანის სერვისი შეიძლება დროებით შეჩერდეს — ასეთ შემთხვევაში ვებგვერდზე ხელმისაწვდომია მხოლოდ გატანა.',
@@ -234,7 +234,8 @@ export const LEGAL_DOCS: Record<LegalDocId, Record<LegalLang, LegalDoc>> = {
             { p: 'All prices are in Georgian lari (**GEL**). The final amount (dishes, extras and delivery fee) is shown in the cart before you confirm the order.' },
             { ul: [
               '**Online by card:** Visa and Mastercard payments are processed on the secure page of the **Flitt** payment system with 3-D Secure authentication. Royal Salmon does not receive or store your card details.',
-              '**On receipt:** in cash or by card when you receive the order.',
+              '**On receipt (pickup only):** in cash or by card when you collect the order.',
+              '**Delivery orders** are paid online by card only: the dishes and the delivery fee are charged together when you place the order.',
             ] },
             { p: 'If a payment fails or is cancelled, the order is not prepared. You can retry the payment from the order status page.' },
           ],
@@ -243,7 +244,7 @@ export const LEGAL_DOCS: Record<LegalDocId, Record<LegalLang, LegalDoc>> = {
           title: '4. Delivery and pickup',
           blocks: [
             { ul: [
-              `**Delivery area:** Batumi. The delivery fee is ${fee} GEL; delivery is free for orders from ${freeFrom} GEL.`,
+              `**Delivery area:** Batumi. Orders are delivered by Yandex Taxi; the delivery fee is ${fee} GEL.`,
               '**Estimated time:** 35–60 minutes on average from order confirmation. At peak times or in bad weather it may take longer; we will let you know.',
               `**Pickup:** you can collect your order at the Restaurant: ${CONTACTS.address.en}.`,
               'Delivery may be temporarily unavailable; in that case only pickup is offered on the website.',
@@ -302,7 +303,8 @@ export const LEGAL_DOCS: Record<LegalDocId, Record<LegalLang, LegalDoc>> = {
             { p: 'Все цены указаны в национальной валюте Грузии — **лари (GEL)**. Итоговая сумма (блюда, дополнения и доставка) показывается в корзине до подтверждения заказа.' },
             { ul: [
               '**Онлайн картой:** оплата картами Visa и Mastercard проходит на защищённой странице платёжной системы **Flitt** с проверкой 3-D Secure. Royal Salmon не получает и не хранит данные карты.',
-              '**При получении:** наличными или картой при получении заказа.',
+              '**При получении (только самовывоз):** наличными или картой при получении заказа.',
+              '**Заказы с доставкой** оплачиваются только онлайн картой: стоимость блюд и доставки списывается вместе при оформлении заказа.',
             ] },
             { p: 'Если оплата не прошла или отменена, заказ не готовится. Повторить оплату можно со страницы статуса заказа.' },
           ],
@@ -311,7 +313,7 @@ export const LEGAL_DOCS: Record<LegalDocId, Record<LegalLang, LegalDoc>> = {
           title: '4. Доставка и самовывоз',
           blocks: [
             { ul: [
-              `**Зона доставки:** Батуми. Стоимость доставки — ${fee} GEL; от ${freeFrom} GEL доставка бесплатна.`,
+              `**Зона доставки:** Батуми. Заказ доставляет Яндекс Такси, стоимость доставки — ${fee} GEL.`,
               '**Ориентировочное время:** в среднем 35–60 минут с момента подтверждения. В часы пик или в плохую погоду время может увеличиться — мы предупредим об этом.',
               `**Самовывоз:** заказ можно забрать в Ресторане: ${CONTACTS.address.ru}.`,
               'Доставка может быть временно недоступна — тогда на сайте доступен только самовывоз.',
@@ -394,7 +396,7 @@ export const LEGAL_DOCS: Record<LegalDocId, Record<LegalLang, LegalDoc>> = {
               '**Flitt** — ბარათით გადახდის დამუშავება და თანხის დაბრუნება;',
               '**SMS-მომსახურების მომწოდებელი** და **Telegram** — დადასტურების კოდისა და შეტყობინებების გაგზავნა;',
               '**ღრუბლოვანი ჰოსტინგი და მონაცემთა ბაზა** — ვებგვერდის მუშაობა და შეკვეთების შენახვა;',
-              '**რესტორნის სალარო (POS) სისტემა და კურიერი** — შეკვეთის მომზადება და მიტანა.',
+              '**რესტორნის სალარო (POS) სისტემა და კურიერი (მათ შორის Yandex Taxi)** — შეკვეთის მომზადება და მიტანა.',
             ] },
             { p: 'მონაცემები შეიძლება გადაეცეს სახელმწიფო ორგანოებს მხოლოდ კანონით გათვალისწინებულ შემთხვევებში.' },
           ],
@@ -473,7 +475,7 @@ export const LEGAL_DOCS: Record<LegalDocId, Record<LegalLang, LegalDoc>> = {
               '**Flitt** — card payment processing and refunds;',
               '**SMS provider** and **Telegram** — sending verification codes and notifications;',
               '**Cloud hosting and database** — running the website and storing orders;',
-              '**The restaurant’s POS system and couriers** — preparing and delivering the order.',
+              '**The restaurant’s POS system and couriers (including Yandex Taxi)** — preparing and delivering the order.',
             ] },
             { p: 'Data may be disclosed to public authorities only where required by law.' },
           ],
@@ -552,7 +554,7 @@ export const LEGAL_DOCS: Record<LegalDocId, Record<LegalLang, LegalDoc>> = {
               '**Flitt** — обработка оплаты картой и возвратов;',
               '**SMS-провайдер** и **Telegram** — отправка кодов подтверждения и уведомлений;',
               '**Облачный хостинг и база данных** — работа сайта и хранение заказов;',
-              '**Кассовая (POS) система ресторана и курьеры** — приготовление и доставка заказа.',
+              '**Кассовая (POS) система ресторана и курьеры (включая Яндекс Такси)** — приготовление и доставка заказа.',
             ] },
             { p: 'Данные могут быть переданы государственным органам только в случаях, предусмотренных законом.' },
           ],

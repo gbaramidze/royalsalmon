@@ -41,6 +41,13 @@ export async function POST(req: Request) {
     const language = LANGS.includes(lang) ? (lang as (typeof LANGS)[number]) : 'ru';
 
     const paymentMethod: Order['paymentMethod'] = orderFields.paymentMethod === 'card_online' ? 'card_online' : 'cash';
+    // Delivery is prepaid: the order and the delivery fee are charged together online
+    if (orderData.deliveryType === 'delivery' && paymentMethod !== 'card_online') {
+      return NextResponse.json({
+        success: false,
+        error: 'Доставка оплачивается только картой онлайн. Обновите страницу и выберите оплату картой.'
+      }, { status: 400 });
+    }
     // Before the launch only test links (?test=card) may pay by card
     if (paymentMethod === 'card_online' && (!onlinePaymentsConfigured() || (!CARD_PAYMENT_PUBLIC && testCard !== true))) {
       return NextResponse.json({

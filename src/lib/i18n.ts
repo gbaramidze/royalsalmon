@@ -4,7 +4,8 @@ export const translations = {
   ru: {
     deliveryPaused: "Доставка временно недоступна",
     deliveryPausedNotice: "Доставка временно недоступна — оформите заказ на самовывоз из ресторана.",
-    freeDeliveryPromoTitle: "Бесплатная доставка от {from} GEL",
+    deliveryTitle: "Доставка Яндекс Такси — {fee} GEL",
+    deliveryCardOnly: "Доставка оплачивается только картой онлайн: заказ и доставка ({fee} GEL) списываются сразу.",
     birthdayPromoTitle: "Скидка {p}% ко дню рождения",
     birthdayPromoDesc: "Действует в день рождения и {d} дня после него. Покажите документ при получении заказа.",
     giftIncluded: "Ролл в подарок! Ресторан выберет его сам и добавит к заказу 🎁",
@@ -61,7 +62,6 @@ export const translations = {
     deliveryFee: "Доставка",
     taxIncluded: "В т.ч. НДС 18%",
     totalToPay: "К оплате",
-    freeDeliveryBadge: "Бесплатно",
     checkoutButton: "Оформить заказ",
     backToCatalog: "Вернуться в каталог",
     paymentStepTitle: "Оплата и подтверждение",
@@ -136,13 +136,14 @@ export const translations = {
     restaurantSchedule: "Батуми • Ежедневно 11:00 - 23:00",
     closeMenu: "Закрыть меню",
     promosDesc: "При заказе от 100 GEL — 1 ролл в подарок!",
-    deliveryDesc: "Бесплатная доставка по Батуми от {from} GEL. Стандартная доставка — {fee} GEL. Время — 35-50 мин.",
+    deliveryDesc: "Доставка по Батуми на Яндекс Такси — {fee} GEL. Оплата только картой онлайн, вместе с заказом. Время — 35-50 мин.",
     defaultProductDesc: "Свежайшие ингредиенты высшего качества от шеф-повара Royal Salmon"
   },
   ka: {
     deliveryPaused: "მიტანა დროებით მიუწვდომელია",
     deliveryPausedNotice: "მიტანა დროებით მიუწვდომელია — გააფორმეთ შეკვეთა რესტორნიდან წასაღებად.",
-    freeDeliveryPromoTitle: "უფასო მიტანა {from} GEL-დან",
+    deliveryTitle: "მიტანა Yandex Taxi-ით — {fee} GEL",
+    deliveryCardOnly: "მიტანისას გადახდა მხოლოდ ონლაინ ბარათით: შეკვეთისა და მიტანის ({fee} GEL) თანხა ერთად, მაშინვე ჩამოიჭრება.",
     birthdayPromoTitle: "{p}% ფასდაკლება დაბადების დღეზე",
     birthdayPromoDesc: "მოქმედებს დაბადების დღეს და მის შემდეგ {d} დღე. შეკვეთის მიღებისას წარმოადგინეთ დოკუმენტი.",
     giftIncluded: "როლი საჩუქრად! რესტორანი თავად შეარჩევს და დაამატებს შეკვეთას 🎁",
@@ -199,7 +200,6 @@ export const translations = {
     deliveryFee: "მიტანა",
     taxIncluded: "მათ შორის დღგ 18%",
     totalToPay: "გადასახდელი თანხა",
-    freeDeliveryBadge: "უფასო",
     checkoutButton: "შეკვეთის გაფორმება",
     backToCatalog: "მენიუში დაბრუნება",
     paymentStepTitle: "გადახდა და დადასტურება",
@@ -273,13 +273,14 @@ export const translations = {
     restaurantSchedule: "ბათუმი • ყოველდღე 11:00 - 23:00",
     closeMenu: "მენიუს დახურვა",
     promosDesc: "100 GEL-დან შეკვეთისას — 1 როლი საჩუქრად!",
-    deliveryDesc: "უფასო მიტანა ბათუმში {from} GEL-დან. სტანდარტული მიტანა — {fee} GEL. დრო — 35-50 წთ.",
+    deliveryDesc: "მიტანა ბათუმში Yandex Taxi-ით — {fee} GEL. გადახდა მხოლოდ ონლაინ ბარათით, შეკვეთასთან ერთად. დრო — 35-50 წთ.",
     defaultProductDesc: "უმაღლესი ხარისხის უახლესი ინგრედიენტები Royal Salmon-ის შეფ-მზარეულისგან"
   },
   en: {
     deliveryPaused: "Delivery is temporarily unavailable",
     deliveryPausedNotice: "Delivery is temporarily unavailable — please order for pickup from the restaurant.",
-    freeDeliveryPromoTitle: "Free delivery from {from} GEL",
+    deliveryTitle: "Yandex Taxi delivery — {fee} GEL",
+    deliveryCardOnly: "Delivery is paid online by card only: the order and delivery ({fee} GEL) are charged right away.",
     birthdayPromoTitle: "{p}% Birthday Discount",
     birthdayPromoDesc: "Valid on your birthday and {d} days after. Show an ID when you pick up your order.",
     giftIncluded: "Free roll! The restaurant will pick it and add it to your order 🎁",
@@ -336,7 +337,6 @@ export const translations = {
     deliveryFee: "Delivery fee",
     taxIncluded: "Incl. VAT 18%",
     totalToPay: "Total to Pay",
-    freeDeliveryBadge: "Free",
     checkoutButton: "Checkout",
     backToCatalog: "Back to Menu",
     paymentStepTitle: "Payment & Confirmation",
@@ -410,7 +410,7 @@ export const translations = {
     restaurantSchedule: "Batumi • Daily 11:00 - 23:00",
     closeMenu: "Close menu",
     promosDesc: "Get 1 roll free on orders from 100 GEL!",
-    deliveryDesc: "Free delivery across Batumi from {from} GEL. Standard fee: {fee} GEL. Est. time: 35-50 min.",
+    deliveryDesc: "Delivery across Batumi by Yandex Taxi: {fee} GEL. Paid online by card only, together with the order. Est. time: 35-50 min.",
     defaultProductDesc: "Finest premium ingredients prepared fresh by Royal Salmon chef"
   }
 };

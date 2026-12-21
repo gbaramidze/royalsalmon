@@ -32,7 +32,6 @@ import {
 import Script from 'next/script';
 import {
   DELIVERY_ENABLED,
-  FREE_DELIVERY_FROM,
   DELIVERY_FEE,
   GIFT_ROLL_FROM,
   BIRTHDAY_DISCOUNT_PERCENT,
@@ -42,6 +41,7 @@ import {
   isExtrasCategory,
   isSetCategory,
 } from '@/lib/promos';
+import { FAQ } from '@/lib/faq';
 import { RoyalSalmonLogo } from '@/components/RoyalSalmonLogo';
 import NewYearCountdown from '@/components/NewYearCountdown';
 import { PaymentBadges, VisaLogo, MastercardLogo } from '@/components/PaymentLogos';
@@ -74,9 +74,11 @@ export default function StorefrontView({ initialCategories, cardPaymentEnabled =
   // Before the public launch card payment is offered only on links with ?test=card (kept for this browser tab)
   const [cardTestMode, setCardTestMode] = useState(false);
   const CARD_PAYMENT_ENABLED = cardPaymentEnabled && (CARD_PAYMENT_PUBLIC || cardTestMode);
+  // Delivery is prepaid by card, so it needs card payment to work
+  const DELIVERY_AVAILABLE = DELIVERY_ENABLED && CARD_PAYMENT_ENABLED;
   const [lang, setLang] = useState<Language>('ru');
-  const [deliveryMode, setDeliveryMode] = useState<'delivery' | 'pickup'>(DELIVERY_ENABLED ? 'delivery' : 'pickup');
-  const [address, setAddress] = useState<string>('Батуми, ул. Джавахишвили, 9');
+  const [deliveryMode, setDeliveryMode] = useState<'delivery' | 'pickup'>(DELIVERY_AVAILABLE ? 'delivery' : 'pickup');
+  const [address, setAddress] = useState<string>('');
   const [isAddressModalOpen, setIsAddressModalOpen] = useState(false);
   const [tempAddress, setTempAddress] = useState(address);
   const [tempCoordinates, setTempCoordinates] = useState<{ lat: number; lng: number } | null>(null);
@@ -119,7 +121,9 @@ export default function StorefrontView({ initialCategories, cardPaymentEnabled =
   const [floor, setFloor] = useState('');
   const [intercom, setIntercom] = useState('');
   const [isMapVisible, setIsMapVisible] = useState(true);
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(CARD_PAYMENT_ENABLED ? 'card_online' : 'cash');
+  // The customer's choice; it only applies to pickup, delivery is always paid by card
+  const [preferredPayment, setPaymentMethod] = useState<PaymentMethod>(CARD_PAYMENT_ENABLED ? 'card_online' : 'cash');
+  const paymentMethod: PaymentMethod = deliveryMode === 'delivery' ? 'card_online' : preferredPayment;
   const [isPaying, setIsPaying] = useState(false);
   const [confirmedOrder, setConfirmedOrder] = useState<Order | null>(null);
   // Opened as the bot's Mini App: signed Telegram data, phone confirmed by sharing the contact
@@ -934,7 +938,7 @@ export default function StorefrontView({ initialCategories, cardPaymentEnabled =
             name: customerName.trim(),
             phone: customerPhone.trim(),
             verificationMethod,
-            paymentMethod,
+            paymentMethod: preferredPayment,
             // Pickup orders keep the previously saved delivery address
             ...(isDelivery ? {
               deliveryAddress: deliveryAddress.trim(),
@@ -1100,10 +1104,10 @@ export default function StorefrontView({ initialCategories, cardPaymentEnabled =
           <div className="delivery-tabs-container">
             <button 
               className={`delivery-tab-btn ${deliveryMode === 'delivery' ? 'active' : ''}`}
-              onClick={() => DELIVERY_ENABLED && setDeliveryMode('delivery')}
-              disabled={!DELIVERY_ENABLED}
-              title={DELIVERY_ENABLED ? undefined : t('deliveryPaused')}
-              style={DELIVERY_ENABLED ? undefined : { opacity: 0.45, cursor: 'not-allowed' }}
+              onClick={() => DELIVERY_AVAILABLE && setDeliveryMode('delivery')}
+              disabled={!DELIVERY_AVAILABLE}
+              title={DELIVERY_AVAILABLE ? undefined : t('deliveryPaused')}
+              style={DELIVERY_AVAILABLE ? undefined : { opacity: 0.45, cursor: 'not-allowed' }}
             >
               {t('delivery')}
             </button>
@@ -1118,13 +1122,13 @@ export default function StorefrontView({ initialCategories, cardPaymentEnabled =
           <div className="location-bar" onClick={() => deliveryMode === 'delivery' && setIsAddressModalOpen(true)}>
             <div className="location-bar__text">
               <MapPin size={16} color="var(--color-primary)" />
-              <span>{deliveryMode === 'delivery' ? address : t('pickupAddress')}</span>
+              <span>{deliveryMode === 'delivery' ? address || t('enterAddressPrompt') : t('pickupAddress')}</span>
             </div>
             {deliveryMode === 'delivery' && <button className="location-bar__btn">{t('change')}</button>}
           </div>
         </div>
 
-        {!DELIVERY_ENABLED && (
+        {!DELIVERY_AVAILABLE && (
           <div style={{ background: '#FFF9E6', border: '1px solid #FFE082', borderRadius: 12, padding: '10px 12px', margin: '10px 0 0', fontSize: 13, color: '#664D03' }}>
             🏬 {t('deliveryPausedNotice')}
           </div>
@@ -1674,7 +1678,7 @@ export default function StorefrontView({ initialCategories, cardPaymentEnabled =
                     {deliveryMode === 'delivery' && (
                       <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-secondary)' }}>
                         <span>{t('deliveryFee')}</span>
-                        <span>{deliveryFee === 0 ? t('freeDeliveryBadge') : `${deliveryFee} GEL`}</span>
+                        <span>{deliveryFee} GEL</span>
                       </div>
                     )}
                     <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-muted)', fontSize: 12 }}>
@@ -2063,11 +2067,11 @@ export default function StorefrontView({ initialCategories, cardPaymentEnabled =
                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                         <button
                           type="button"
-                          onClick={() => DELIVERY_ENABLED && setDeliveryMode('delivery')}
-                          disabled={!DELIVERY_ENABLED}
-                          title={DELIVERY_ENABLED ? undefined : t('deliveryPaused')}
+                          onClick={() => DELIVERY_AVAILABLE && setDeliveryMode('delivery')}
+                          disabled={!DELIVERY_AVAILABLE}
+                          title={DELIVERY_AVAILABLE ? undefined : t('deliveryPaused')}
                           style={{
-                            opacity: DELIVERY_ENABLED ? 1 : 0.45,
+                            opacity: DELIVERY_AVAILABLE ? 1 : 0.45,
                             padding: '10px 12px',
                             borderRadius: 10,
                             border: `1.5px solid ${deliveryMode === 'delivery' ? 'var(--color-primary)' : 'var(--border-subtle)'}`,
@@ -2075,7 +2079,7 @@ export default function StorefrontView({ initialCategories, cardPaymentEnabled =
                             color: deliveryMode === 'delivery' ? 'var(--color-primary)' : 'var(--text-secondary)',
                             fontWeight: 700,
                             fontSize: 13,
-                            cursor: DELIVERY_ENABLED ? 'pointer' : 'not-allowed',
+                            cursor: DELIVERY_AVAILABLE ? 'pointer' : 'not-allowed',
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
@@ -2259,7 +2263,12 @@ export default function StorefrontView({ initialCategories, cardPaymentEnabled =
                       {paymentMethod === 'card_online' && <Check size={18} color="var(--color-primary)" />}
                     </div>
 
-                    {/* Cash */}
+                    {/* Cash: pickup only, delivery is prepaid by card */}
+                    {deliveryMode === 'delivery' ? (
+                      <p style={{ fontSize: 12, lineHeight: 1.45, color: 'var(--text-secondary)', margin: 0 }}>
+                        {t('deliveryCardOnly', { fee: DELIVERY_FEE })}
+                      </p>
+                    ) : (
                     <div 
                       onClick={() => setPaymentMethod('cash')}
                       style={{
@@ -2282,6 +2291,7 @@ export default function StorefrontView({ initialCategories, cardPaymentEnabled =
                       </div>
                       {paymentMethod === 'cash' && <Check size={18} color="var(--color-primary)" />}
                     </div>
+                    )}
 
                     {/* Royal Salmon Bottom Logo & Security */}
                     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 14, paddingTop: 14, borderTop: '1px solid var(--border-subtle)' }}>
@@ -2697,12 +2707,6 @@ export default function StorefrontView({ initialCategories, cardPaymentEnabled =
                     <div style={{ fontWeight: 700, marginBottom: 4 }}>🎂 {t('birthdayPromoTitle', { p: BIRTHDAY_DISCOUNT_PERCENT })}</div>
                     <p style={{ color: 'var(--text-secondary)', fontSize: 13 }}>{t('birthdayPromoDesc', { d: BIRTHDAY_DAYS_AFTER })}</p>
                   </div>
-                  <div style={{ background: 'var(--bg-muted)', padding: 14, borderRadius: 12, border: '1px solid var(--border-subtle)' }}>
-                    <div style={{ fontWeight: 700, marginBottom: 4 }}>🚚 {t('freeDeliveryPromoTitle', { from: FREE_DELIVERY_FROM })}</div>
-                    <p style={{ color: 'var(--text-secondary)', fontSize: 13 }}>
-                      {DELIVERY_ENABLED ? t('deliveryDesc', { from: FREE_DELIVERY_FROM, fee: DELIVERY_FEE }) : t('deliveryPausedNotice')}
-                    </p>
-                  </div>
                 </div>
               )}
 
@@ -2710,16 +2714,16 @@ export default function StorefrontView({ initialCategories, cardPaymentEnabled =
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                   <div style={{ background: 'var(--color-primary-subtle)', padding: 14, borderRadius: 12, border: '1px solid rgba(51, 190, 191, 0.3)' }}>
                     <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--color-primary)', marginBottom: 4 }}>
-                      🚚 {t('freeDeliveryPromoTitle', { from: FREE_DELIVERY_FROM })}
+                      🚚 {t('deliveryTitle', { fee: DELIVERY_FEE })}
                     </div>
                     <p style={{ fontSize: 13, color: 'var(--text-main)' }}>
-                      {DELIVERY_ENABLED ? t('deliveryDesc', { from: FREE_DELIVERY_FROM, fee: DELIVERY_FEE }) : t('deliveryPausedNotice')}
+                      {DELIVERY_AVAILABLE ? t('deliveryDesc', { fee: DELIVERY_FEE }) : t('deliveryPausedNotice')}
                     </p>
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13 }}>
                     <div>📍 <b>Зона доставки:</b> Батуми и прилегающие районы.</div>
                     <div>⏱️ <b>Время доставки:</b> 35 – 50 минут с момента подтверждения.</div>
-                    <div>💵 <b>Стоимость доставки:</b> {DELIVERY_FEE} GEL (при заказе менее {FREE_DELIVERY_FROM} GEL).</div>
+                    <div>💵 <b>Стоимость доставки:</b> {DELIVERY_FEE} GEL, оплата картой онлайн вместе с заказом.</div>
                     <div>🍱 <b>Упаковка:</b> Премиальные герметичные боксы с сохранением свежести.</div>
                   </div>
                 </div>
@@ -2727,18 +2731,12 @@ export default function StorefrontView({ initialCategories, cardPaymentEnabled =
 
               {activeInfoModal === 'faq' && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                  <div style={{ background: 'var(--bg-muted)', padding: 12, borderRadius: 10 }}>
-                    <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 4 }}>🥢 Входят ли палочки и соусы в состав сетов?</div>
-                    <p style={{ fontSize: 13, color: 'var(--text-secondary)' }}>Соевый соус, имбирь, васаби и учебные палочки добавляются отдельно при оформлении заказа в корзине.</p>
-                  </div>
-                  <div style={{ background: 'var(--bg-muted)', padding: 12, borderRadius: 10 }}>
-                    <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 4 }}>💳 Какие способы оплаты доступны?</div>
-                    <p style={{ fontSize: 13, color: 'var(--text-secondary)' }}>Bank of Georgia iPay, TBC Checkout, банковские карты Visa / Mastercard или наличные / POS-терминал курьеру.</p>
-                  </div>
-                  <div style={{ background: 'var(--bg-muted)', padding: 12, borderRadius: 10 }}>
-                    <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 4 }}>🐟 Откуда поставляется рыба?</div>
-                    <p style={{ fontSize: 13, color: 'var(--text-secondary)' }}>Мы используем исключительно свежий охлажденный норвежский лосось высшей категории качества.</p>
-                  </div>
+                  {FAQ.map(({ icon, q, a }) => (
+                    <div key={q.en} style={{ background: 'var(--bg-muted)', padding: 12, borderRadius: 10 }}>
+                      <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 4 }}>{icon} {q[lang]}</div>
+                      <p style={{ fontSize: 13, color: 'var(--text-secondary)', whiteSpace: 'pre-line' }}>{a[lang]}</p>
+                    </div>
+                  ))}
                 </div>
               )}
 

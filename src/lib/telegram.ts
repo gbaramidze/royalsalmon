@@ -521,7 +521,7 @@ export async function sendStaffOrderNotification(
 
   const text =
     `🛎 <b>Новый заказ #${escapeHtml(order.orderNumber)}</b>\n` +
-    `${order.deliveryType === 'delivery' ? `🛵 Доставка: ${escapeHtml(order.address)}` : '🛍 Самовывоз'}\n\n` +
+    `${order.deliveryType === 'delivery' ? `🛵 Доставка: ${escapeHtml(order.address)}${order.coordinates ? `\n📍 <a href="https://maps.google.com/?q=${Number(order.coordinates.lat)},${Number(order.coordinates.lng)}">Точка на карте</a>` : ''}` : '🛍 Самовывоз'}\n\n` +
     `👤 ${escapeHtml(order.customerName)}\n` +
     `📞 <code>${escapeHtml(order.customerPhone)}</code>\n\n` +
     `${itemsList}\n\n` +

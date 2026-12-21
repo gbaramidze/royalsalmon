@@ -200,8 +200,9 @@ export function AddressMapPicker({
         reverseGeocode(e.latlng.lat, e.latlng.lng);
       });
 
-      // Initial reverse geocode if no address provided
-      if (!initialAddress) {
+      // Name a point the customer already picked. The default city-centre pin is not a choice:
+      // reporting it would fill in an address nobody entered.
+      if (!initialAddress && initialCoordinates) {
         reverseGeocode(startLat, startLng);
       }
     }
@@ -350,15 +351,17 @@ export function AddressMapPicker({
             <span style={{ fontWeight: 700, color: 'var(--text-main)' }}>
               {isGeocoding
                 ? (lang === 'ru' ? 'Определяем адрес точки...' : 'Resolving address...')
-                : resolvedAddress || (lang === 'ru' ? 'Точка на карте выбрана' : 'Location pinned')}
+                : resolvedAddress || (lang === 'ru' ? 'Укажите точку на карте' : lang === 'ka' ? 'მონიშნეთ წერტილი რუკაზე' : 'Pick a point on the map')}
             </span>
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0, fontSize: 11, color: 'var(--color-primary)', fontWeight: 700 }}>
-          <Check size={14} />
-          <span>{lang === 'ru' ? 'Метка готова' : 'Pinned'}</span>
-        </div>
+        {resolvedAddress && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0, fontSize: 11, color: 'var(--color-primary)', fontWeight: 700 }}>
+            <Check size={14} />
+            <span>{lang === 'ru' ? 'Метка готова' : 'Pinned'}</span>
+          </div>
+        )}
       </div>
     </div>
   );
