@@ -20,7 +20,7 @@ export function orderSmsText(event: OrderSmsEvent, order: OrderSmsData): string 
     case 'on_the_way':
       return order.deliveryType === 'pickup'
         ? `Royal Salmon: заказ ${num} готов, можно забирать!`
-        : `Royal Salmon: курьер выехал с заказом ${num}` +
+        : `Royal Salmon: заказ ${num} везёт Яндекс Такси` +
             (order.etaMinutes ? `, ~${order.etaMinutes} мин.` : '.') +
             ` ${trackingUrl}`;
     case 'cancelled':

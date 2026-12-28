@@ -1,12 +1,14 @@
 import { check, getSupabase } from '@/lib/supabase';
 import { normalizePhone } from '@/lib/orders';
 import { formatGeorgianPhone, sendSms } from '@/lib/sms';
+import { CONTACTS } from '@/lib/legal';
 
 export const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || '';
 export const TELEGRAM_BOT_USERNAME = process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME || 'royalsalmon_bot';
-// Public HTTPS origin of the site; Telegram only opens Mini App buttons over HTTPS
-// Staff chat (or group): new order alerts and customer complaints; when unset, nothing is sent there
+// Staff group: new order alerts, complaints and guests' messages, answered by replying to them there.
+// When unset, nothing is sent there
 export const TELEGRAM_STAFF_CHAT_ID = process.env.TELEGRAM_STAFF_CHAT_ID || '';
+// Public HTTPS origin of the site; Telegram only opens Mini App buttons over HTTPS
 export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'https://royalsalmon.ge').replace(/\/+$/, '');
 
 const OTP_TTL_MS = 10 * 60 * 1000;
@@ -53,42 +55,39 @@ export async function linkContact(contact: string, chatId: number) {
   );
 }
 
-/** Chat that talked to the bot most recently, if within `maxAgeMs` */
-async function getLatestChatId(maxAgeMs: number): Promise<number | null> {
-  const row = check(
-    await getSupabase()
-      .from('telegram_chats')
-      .select('chat_id, updated_at')
-      .order('updated_at', { ascending: false })
-      .limit(1)
-      .maybeSingle(),
-    'load latest telegram chat'
-  );
-  return row && ageMs(row.updated_at) < maxAgeMs ? row.chat_id : null;
+async function callTelegram(method: string, payload: object) {
+  try {
+    const res = await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/${method}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    return await res.json();
+  } catch (error) {
+    console.error(`Telegram ${method} error:`, error);
+    return { ok: false, error: String(error) };
+  }
 }
 
 /**
  * Send a message via Telegram Bot API
  */
-export async function sendTelegramMessage(chatId: string | number, text: string, replyMarkup?: object) {
-  const url = `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`;
-  try {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        chat_id: chatId,
-        text,
-        parse_mode: 'HTML',
-        ...(replyMarkup ? { reply_markup: replyMarkup } : {})
-      })
-    });
-    return await res.json();
-  } catch (error) {
-    console.error('Telegram sendMessage error:', error);
-    return { ok: false, error: String(error) };
-  }
+export async function sendTelegramMessage(chatId: string | number, text: string, replyMarkup?: object, replyToMessageId?: number) {
+  return await callTelegram('sendMessage', {
+    chat_id: chatId,
+    text,
+    parse_mode: 'HTML',
+    ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
+    ...(replyToMessageId ? { reply_parameters: { message_id: replyToMessageId, allow_sending_without_reply: true } } : {})
+  });
 }
+
+/** Repeat a message (text, photo, voice…) in another chat as the bot's own, without showing who wrote it */
+async function copyTelegramMessage(toChatId: string | number, fromChatId: number, messageId: number) {
+  return await callTelegram('copyMessage', { chat_id: toChatId, from_chat_id: fromChatId, message_id: messageId });
+}
+
+const escapeHtml = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 /** Inline button that opens the storefront as a Telegram Mini App */
 export function orderWebAppKeyboard() {
@@ -143,103 +142,284 @@ export async function sendTelegramPhoto(chatId: string | number, photo: Buffer, 
   }
 }
 
-/**
- * Fetch updates from Telegram Bot API and automatically process /start interactions
- */
-export async function syncBotUpdates(): Promise<void> {
-  const db = getSupabase();
-  await ensureBotMenuButton();
+/** Next.js bundles instrumentation and routes separately, so the state they share lives on globalThis */
+interface BotState {
+  polling: boolean;
+  lastUpdateId: number;
+  sync: Promise<unknown> | null;
+  guests: Map<number, { windowStart: number; count: number; receivedAt: number; albumId?: string }>;
+}
+const botState = ((globalThis as { __royalSalmonBot?: BotState }).__royalSalmonBot ??=
+  { polling: false, lastUpdateId: 0, sync: null, guests: new Map() });
 
+// ---------------------------------------------------------------------------
+// Guests' messages and staff answers
+//
+// Everything a guest writes to the bot, and every complaint from the site, goes to the staff group.
+// Staff answer by replying to that message; the bot remembers in bot_state which guest it is about.
+// ---------------------------------------------------------------------------
+
+/** Who gets the answer: the chat that wrote to the bot, or the phone of the order for a complaint from the site */
+interface GuestTarget {
+  chatId?: number;
+  phone?: string;
+  orderNumber?: string;
+}
+
+const REPLY_HINT = '↩️ Ответьте на это сообщение — ответ увидит гость';
+const COMPLAINT_TITLE = '⚠️ Жалоба по заказу';
+const GUEST_CONTENT = ['text', 'photo', 'video', 'animation', 'voice', 'audio', 'video_note', 'document', 'sticker', 'location'];
+// A longer text doesn't fit into one message together with the guest's name
+const MAX_INLINE_TEXT = 3500;
+// SMS are paid per ~70 Cyrillic letters, and the SMS service rejects long Georgian texts (404 at 540 letters)
+const MAX_SMS_REPLY = 300;
+// One guest must not use up the group's Telegram limit and hold back order alerts
+const GUEST_WINDOW_MS = 10 * 60 * 1000;
+const MAX_GUEST_MESSAGES = 15;
+const RECEIVED_NOTE_EVERY_MS = 30 * 60 * 1000;
+
+const guestTargetKey = (staffMessageId: number) => `guest_msg_${staffMessageId}`;
+
+/** Remember whom a message in the staff group is about. Without it a reply is reported to staff as not sent. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function rememberGuest(sent: any, target: GuestTarget): Promise<void> {
+  const messageId = sent?.result?.message_id;
+  if (!messageId) return;
   try {
+    check(await getSupabase().from('bot_state').upsert({ key: guestTargetKey(messageId), value: target }), 'save guest target');
+  } catch (error) {
+    console.error('Failed to remember the guest of a staff message:', error);
+  }
+}
+
+/** Pass a guest's message on to the staff group */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function forwardGuestMessage(msg: any): Promise<void> {
+  // Skips service messages and the phone shared from the Mini App
+  if (!GUEST_CONTENT.some(kind => msg[kind])) return;
+
+  const chatId: number = msg.chat.id;
+  const now = Date.now();
+  const guest = botState.guests.get(chatId) ?? { windowStart: now, count: 0, receivedAt: 0 };
+  botState.guests.set(chatId, guest);
+  if (now - guest.windowStart > GUEST_WINDOW_MS) {
+    guest.windowStart = now;
+    guest.count = 0;
+  }
+  guest.count += 1;
+  if (guest.count > MAX_GUEST_MESSAGES) {
+    if (guest.count === MAX_GUEST_MESSAGES + 1) {
+      await sendTelegramMessage(chatId, `Слишком много сообщений подряд, следующие мы не увидим. Позвоните нам: ${CONTACTS.phone}`);
+    }
+    return;
+  }
+
+  const target: GuestTarget = { chatId };
+  const inlineText = msg.text && msg.text.length <= MAX_INLINE_TEXT;
+  let delivered = true;
+
+  // Photos of one album arrive as separate messages: name the guest once
+  if (!msg.media_group_id || msg.media_group_id !== guest.albumId) {
+    const contacts: Array<{ contact: string }> =
+      check(await getSupabase().from('telegram_contacts').select('contact').eq('chat_id', chatId), 'load guest contacts') ?? [];
+    const phone = contacts.find(c => !c.contact.startsWith('@'))?.contact;
+    const header = await sendTelegramMessage(
+      TELEGRAM_STAFF_CHAT_ID,
+      `💬 <b>Сообщение от гостя</b>\n` +
+      `👤 ${escapeHtml([msg.chat.first_name, msg.chat.last_name].filter(Boolean).join(' ') || 'Без имени')}` +
+      `${msg.chat.username ? ` (@${escapeHtml(msg.chat.username)})` : ''}\n` +
+      (phone ? `📞 <code>${escapeHtml(phone)}</code> (указан гостем)\n` : '') +
+      `\n${inlineText ? `${escapeHtml(msg.text)}\n\n` : ''}${REPLY_HINT}`
+    );
+    await rememberGuest(header, target);
+    delivered = Boolean(header?.ok);
+    guest.albumId = delivered ? msg.media_group_id : undefined;
+  }
+  if (delivered && !inlineText) {
+    const copy = await copyTelegramMessage(TELEGRAM_STAFF_CHAT_ID, chatId, msg.message_id);
+    await rememberGuest(copy, target);
+    delivered = Boolean(copy?.ok);
+  }
+
+  if (!delivered) {
+    console.error('A guest message did not reach the staff group');
+    await sendTelegramMessage(chatId, `Не удалось передать сообщение. Пожалуйста, позвоните нам: ${CONTACTS.phone}`);
+  } else if (now - guest.receivedAt > RECEIVED_NOTE_EVERY_MS) {
+    guest.receivedAt = now;
+    await sendTelegramMessage(chatId, `✅ Получили ваше сообщение, скоро ответим прямо здесь.\n\nСрочный вопрос? Позвоните: ${CONTACTS.phone}`);
+  }
+}
+
+/** Send a staff answer to the guest; returns the line that tells staff what happened */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function deliverStaffReply(target: GuestTarget, msg: any): Promise<string> {
+  const chatId = target.chatId ?? (target.phone ? await getContactChatId(cleanPhoneNumber(target.phone)) : null);
+  if (chatId) {
+    if (target.orderNumber) {
+      await sendTelegramMessage(chatId, `👑 <b>Royal Salmon</b>\nОтвет на ваше обращение по заказу #${escapeHtml(target.orderNumber)}:`);
+    }
+    const copy = await copyTelegramMessage(chatId, msg.chat.id, msg.message_id);
+    if (copy?.ok) return '✅ Отправлено гостю в Telegram';
+  }
+  if (!target.phone) return '❌ Гость не получил ответ: возможно, он заблокировал бота';
+
+  // Complaints come from the order page, so without Telegram there is still the phone of the order
+  const callGuest = `Позвоните гостю: <code>${escapeHtml(target.phone)}</code>`;
+  const text = (msg.text || '').trim();
+  if (!text) return `❌ Не отправлено: у гостя нет Telegram, а по СМС можно отправить только текст. Напишите ответ текстом. ${callGuest}`;
+  if (text.length > MAX_SMS_REPLY) {
+    return `❌ Не отправлено: у гостя нет Telegram, а для СМС текст слишком длинный. Напишите короче ${MAX_SMS_REPLY} символов.`;
+  }
+  if (!formatGeorgianPhone(target.phone)) return `❌ Не отправлено: у гостя нет Telegram, а СМС идут только на грузинские номера. ${callGuest}`;
+  const sms = await sendSms(target.phone, `Royal Salmon, заказ #${target.orderNumber}: ${text}`);
+  return sms.success ? '✅ Отправлено гостю по СМС' : `❌ СМС не отправилась. ${callGuest}`;
+}
+
+/** A reply in the staff group: pass it on if it answers a guest, stay quiet if staff talk among themselves */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function handleStaffReply(msg: any): Promise<void> {
+  const original = msg.reply_to_message;
+  let result: string;
+  try {
+    const row = check(
+      await getSupabase().from('bot_state').select('value').eq('key', guestTargetKey(original.message_id)).maybeSingle(),
+      'load guest target'
+    );
+    if (row?.value) {
+      result = await deliverStaffReply(row.value as GuestTarget, msg);
+    } else {
+      const text: string = original.text || '';
+      if (!original.from?.is_bot || !(text.includes(REPLY_HINT) || text.startsWith(COMPLAINT_TITLE))) return;
+      result = '❌ Не отправлено: не знаю, какому гостю это обращение. Позвоните гостю';
+    }
+  } catch (error) {
+    console.error('Failed to send a staff answer:', error);
+    result = '❌ Не отправлено из-за сбоя. Попробуйте ответить ещё раз';
+  }
+  await sendTelegramMessage(msg.chat.id, result, undefined, msg.message_id);
+}
+
+/** Answer one message sent to the bot */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function handleBotUpdate(update: any): Promise<void> {
+  const msg = update.message;
+  if (!msg || !msg.chat) return;
+
+  if (String(msg.chat.id) === TELEGRAM_STAFF_CHAT_ID && msg.reply_to_message) {
+    await handleStaffReply(msg);
+    return;
+  }
+  // The bot sees all messages of the staff group; only private chats are guests
+  if (msg.chat.type !== 'private') return;
+
+  const db = getSupabase();
+  const chatId: number = msg.chat.id;
+  const username: string | undefined = msg.chat.username;
+  const firstName: string = msg.chat.first_name || 'Customer';
+  const text = (msg.text || '').trim();
+
+  // Record the chat
+  const existing = check(
+    await db.from('telegram_chats').select('chat_id').eq('chat_id', chatId).maybeSingle(),
+    'load telegram chat'
+  );
+  const isNewChat = !existing;
+  check(
+    await db.from('telegram_chats').upsert({
+      chat_id: chatId,
+      username: username || null,
+      first_name: firstName,
+      updated_at: new Date().toISOString(),
+    }),
+    'save telegram chat'
+  );
+
+  if (username) {
+    await linkContact(`@${username.toLowerCase()}`, chatId);
+  }
+
+  // Handle /start commands (/start, or /start rs_1234 from the link on the site)
+  if (text.startsWith('/start')) {
+    const startArg = text.split(/\s+/)[1] || '';
+
+    const activeSessions: OtpSession[] = check(
+      await db
+        .from('otp_sessions')
+        .select('*')
+        .gte('created_at', new Date(Date.now() - OTP_TTL_MS).toISOString())
+        .order('created_at', { ascending: false }),
+      'load active otp sessions'
+    ) ?? [];
+
+    // Only the link with this session's own code opens it. Never guess by time:
+    // that gave one customer's code, and later their orders, to another person
+    const matches = activeSessions.filter(s => startArg === `rs_${s.code}`);
+    const session = matches.length === 1 ? matches[0] : null;
+
+    if (session) {
+      check(
+        await db.from('otp_sessions').update({ chat_id: chatId }).eq('phone', session.phone),
+        'link otp session to chat'
+      );
+      await linkContact(session.phone, chatId);
+
+      // Send OTP directly
+      await sendTelegramMessage(chatId,
+        `👑 <b>Royal Salmon</b>\n\n` +
+        `Ваш код верификации: <b>${session.code}</b>\n\n` +
+        `Введите его на сайте для завершения оформления заказа.`
+      );
+    } else {
+      await sendTelegramMessage(chatId,
+        `👑 <b>Royal Salmon Bot</b>\n\n` +
+        (isNewChat
+          ? `Здравствуйте, ${escapeHtml(firstName)}! Ваш Telegram успешно подключен.\n` +
+            `Сюда будут приходить коды верификации и статус ваших заказов.\n\n`
+          : `Здравствуйте, ${escapeHtml(firstName)}!\n\n`) +
+        `Есть вопрос? Напишите его сюда — мы ответим.\n\n` +
+        `Закажите прямо в Telegram — нажмите кнопку ниже 👇`,
+        orderWebAppKeyboard()
+      );
+    }
+  } else if (text.startsWith('/')) {
+    await sendTelegramMessage(chatId, `🍣 <b>Меню Royal Salmon</b>\n\nОткройте меню и оформите заказ:`, orderWebAppKeyboard());
+  } else {
+    await forwardGuestMessage(msg);
+  }
+}
+
+/** Read new messages (waiting up to `waitSeconds` for one) and answer them; false if Telegram or the database failed */
+async function pullBotUpdates(waitSeconds: number): Promise<boolean> {
+  try {
+    const db = getSupabase();
+    await ensureBotMenuButton();
+
     const state = check(
       await db.from('bot_state').select('value').eq('key', LAST_UPDATE_ID_KEY).maybeSingle(),
       'load bot state'
     );
-    let lastUpdateId = typeof state?.value === 'number' ? state.value : 0;
+    let lastUpdateId = Math.max(botState.lastUpdateId, typeof state?.value === 'number' ? state.value : 0);
 
     const offsetParam = lastUpdateId ? `&offset=${lastUpdateId + 1}` : '';
-    const url = `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getUpdates?limit=100${offsetParam}`;
-    const res = await fetch(url, { cache: 'no-store' });
+    const url = `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getUpdates?limit=100&timeout=${waitSeconds}${offsetParam}`;
+    const res = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout((waitSeconds + 15) * 1000) });
     const data = await res.json();
-    if (!data?.ok || !Array.isArray(data.result) || data.result.length === 0) return;
+    if (!data?.ok || !Array.isArray(data.result)) {
+      console.error('Telegram getUpdates failed:', data?.description || res.status);
+      return false;
+    }
+    if (data.result.length === 0) return true;
 
     for (const update of data.result) {
       if (typeof update.update_id === 'number') {
         lastUpdateId = Math.max(lastUpdateId, update.update_id);
+        botState.lastUpdateId = lastUpdateId;
       }
-
-      const msg = update.message;
-      if (!msg || !msg.chat) continue;
-
-      const chatId: number = msg.chat.id;
-      const username: string | undefined = msg.chat.username;
-      const firstName: string = msg.chat.first_name || 'Customer';
-      const text = (msg.text || '').trim();
-
-      // Record the chat
-      const existing = check(
-        await db.from('telegram_chats').select('chat_id').eq('chat_id', chatId).maybeSingle(),
-        'load telegram chat'
-      );
-      const isNewChat = !existing;
-      check(
-        await db.from('telegram_chats').upsert({
-          chat_id: chatId,
-          username: username || null,
-          first_name: firstName,
-          updated_at: new Date().toISOString(),
-        }),
-        'save telegram chat'
-      );
-
-      if (username) {
-        await linkContact(`@${username.toLowerCase()}`, chatId);
-      }
-
-      // Handle /start commands (e.g. /start or /start rs_1234 or /start 1234)
-      if (text.startsWith('/start')) {
-        const startArg = text.split(/\s+/)[1] || '';
-
-        const activeSessions: OtpSession[] = check(
-          await db
-            .from('otp_sessions')
-            .select('*')
-            .gte('created_at', new Date(Date.now() - OTP_TTL_MS).toISOString())
-            .order('created_at', { ascending: false }),
-          'load active otp sessions'
-        ) ?? [];
-
-        // Look for the matching session, else a recent unverified one within the last 5 minutes
-        const session =
-          (startArg && activeSessions.find(s => startArg.includes(s.code) || startArg.includes(s.phone))) ||
-          activeSessions.find(s => !s.verified && ageMs(s.created_at) < 5 * 60 * 1000);
-
-        if (session) {
-          check(
-            await db.from('otp_sessions').update({ chat_id: chatId }).eq('phone', session.phone),
-            'link otp session to chat'
-          );
-          await linkContact(session.phone, chatId);
-
-          // Send OTP directly
-          await sendTelegramMessage(chatId,
-            `👑 <b>Royal Salmon</b>\n\n` +
-            `Ваш код верификации: <b>${session.code}</b>\n\n` +
-            `Введите его на сайте для завершения оформления заказа.`
-          );
-        } else {
-          await sendTelegramMessage(chatId,
-            `👑 <b>Royal Salmon Bot</b>\n\n` +
-            (isNewChat
-              ? `Здравствуйте, ${firstName}! Ваш Telegram успешно подключен.\n` +
-                `Сюда будут приходить коды верификации и статус ваших заказов.\n\n`
-              : `Здравствуйте, ${firstName}!\n\n`) +
-            `Закажите прямо в Telegram — нажмите кнопку ниже 👇`,
-            orderWebAppKeyboard()
-          );
-        }
-      } else if (text === '/menu' || text === '/order') {
-        await sendTelegramMessage(chatId, `🍣 <b>Меню Royal Salmon</b>\n\nОткройте меню и оформите заказ:`, orderWebAppKeyboard());
+      // One bad message must not block the rest or make the bot repeat its answers
+      try {
+        await handleBotUpdate(update);
+      } catch (error) {
+        console.error('Error handling bot update:', error);
       }
     }
 
@@ -247,9 +427,31 @@ export async function syncBotUpdates(): Promise<void> {
       await db.from('bot_state').upsert({ key: LAST_UPDATE_ID_KEY, value: lastUpdateId }),
       'save bot state'
     );
+    return true;
   } catch (error) {
     console.error('Error syncing bot updates:', error);
+    return false;
   }
+}
+
+/** Read new bot messages now. Does nothing while the server reads them all the time (startBotPolling). */
+export async function syncBotUpdates(): Promise<void> {
+  if (botState.polling) return;
+  // Parallel requests share one run, otherwise each would answer the same messages
+  botState.sync ??= pullBotUpdates(0).finally(() => { botState.sync = null; });
+  await botState.sync;
+}
+
+/** Answer the bot's messages as they arrive, for as long as the server runs (see src/instrumentation.ts) */
+export function startBotPolling(): void {
+  if (botState.polling || !TELEGRAM_BOT_TOKEN) return;
+  botState.polling = true;
+  void (async () => {
+    for (;;) {
+      const ok = await pullBotUpdates(25);
+      if (!ok) await new Promise(resolve => setTimeout(resolve, 10_000));
+    }
+  })();
 }
 
 /**
@@ -305,8 +507,8 @@ export async function requestOtp(rawPhone: string, method: 'telegram' | 'sms' = 
     };
   }
 
-  // Known chat for this phone, else a chat that wrote to the bot within the last 2 hours
-  const chatId = (await getContactChatId(phone)) ?? (await getLatestChatId(2 * 60 * 60 * 1000));
+  // Only the chat linked to this phone; anyone else gets the code by opening the link below
+  const chatId = await getContactChatId(phone);
   await saveSession(chatId);
 
   let sentDirectly = false;
@@ -441,16 +643,11 @@ export interface OrderNotificationData {
 export async function sendOrderNotification(order: OrderNotificationData, knownChatId?: number) {
   const phone = cleanPhoneNumber(order.customerPhone);
 
-  // Chat of the Mini App user who placed the order, else the chat linked to this phone,
-  // else the chat that talked to the bot within the last day
-  const chatId =
-    knownChatId ??
-    (await getContactChatId(phone)) ??
-    (await getOtpSession(phone))?.chat_id ??
-    (await getLatestChatId(24 * 60 * 60 * 1000));
+  // Chat of the Mini App user who placed the order, else the chat linked to this phone. Without either
+  // nothing is sent: the message has the customer's name, phone and address, so never guess the chat
+  const chatId = knownChatId ?? (await getContactChatId(phone));
 
   if (!chatId) {
-    console.warn(`No Telegram chatId found for customer phone ${phone}`);
     return { ok: false, error: 'Chat ID not found' };
   }
 
@@ -463,7 +660,7 @@ export async function sendOrderNotification(order: OrderNotificationData, knownC
     : '';
 
   const deliveryText = order.deliveryType === 'delivery' 
-    ? `🛵 <b>Доставка:</b> ${order.address}${mapsLink}` 
+    ? `🚕 <b>Доставка Яндекс Такси:</b> ${order.address}${mapsLink}` 
     : `🛍️ <b>Самовывоз:</b> ${order.address}`;
 
   const paymentMethodLabel =
@@ -498,9 +695,6 @@ export async function sendOrderNotification(order: OrderNotificationData, knownC
   return await sendTelegramMessage(chatId, text, replyMarkup);
 }
 
-
-const escapeHtml = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-
 /**
  * New order alert for the staff chat (TELEGRAM_STAFF_CHAT_ID).
  * Also the fallback when the POS didn't take the order, so staff can enter it by hand.
@@ -534,4 +728,32 @@ export async function sendStaffOrderNotification(
     `\n${posLine}`;
 
   return await sendTelegramMessage(TELEGRAM_STAFF_CHAT_ID, text);
+}
+
+/** Complaint from the order page, for the staff group. Staff answer the guest by replying to it. */
+export async function sendStaffComplaint(
+  order: { orderNumber: string; customerName: string; customerPhone: string },
+  complaint: { items: string[]; description: string },
+  photos: Array<{ content: Buffer; type: string }>
+) {
+  if (!TELEGRAM_STAFF_CHAT_ID) return;
+  const target: GuestTarget = { phone: order.customerPhone, orderNumber: order.orderNumber };
+
+  const sent = await sendTelegramMessage(
+    TELEGRAM_STAFF_CHAT_ID,
+    `<b>${COMPLAINT_TITLE} #${escapeHtml(order.orderNumber)}</b>\n\n` +
+    `Клиент: <b>${escapeHtml(order.customerName)}</b>\n` +
+    `Телефон: <code>${escapeHtml(order.customerPhone)}</code>\n` +
+    (complaint.items.length ? `Позиции:\n${complaint.items.map(n => `• ${escapeHtml(n)}`).join('\n')}\n` : '') +
+    `\n📝 ${escapeHtml(complaint.description)}` +
+    (photos.length ? `\n\n📷 Фото: ${photos.length}` : '') +
+    `\n\n${REPLY_HINT}`
+  );
+  await rememberGuest(sent, target);
+  for (const photo of photos) {
+    await rememberGuest(
+      await sendTelegramPhoto(TELEGRAM_STAFF_CHAT_ID, photo.content, photo.type, `Заказ #${order.orderNumber}`),
+      target
+    );
+  }
 }

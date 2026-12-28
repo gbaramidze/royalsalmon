@@ -1,4 +1,5 @@
 import { Language } from '@/types';
+import { DELIVERY_FEE } from '@/lib/promos';
 
 /** "Frequently asked questions" in the side menu */
 export const FAQ: Array<{ icon: string; q: Record<Language, string>; a: Record<Language, string> }> = [
@@ -75,9 +76,9 @@ export const FAQ: Array<{ icon: string; q: Record<Language, string>; a: Record<L
       en: 'Are chopsticks and sauces included in sets?',
     },
     a: {
-      ru: 'Соевый соус, имбирь, васаби и учебные палочки добавляются отдельно при оформлении заказа в корзине.',
-      ka: 'სოიოს სოუსი, კოჭა, ვასაბი და სასწავლო ჩხირები ცალკე ემატება კალათაში შეკვეთის გაფორმებისას.',
-      en: 'Soy sauce, ginger, wasabi and training chopsticks are added separately in the cart when you order.',
+      ru: 'Соевый соус, имбирь, васаби и учебные палочки покупаются отдельно: в разделе меню «Соусы и добавки» или в корзине.',
+      ka: 'სოიოს სოუსი, კოჭა, ვასაბი და სასწავლო ჩხირები ცალკე იყიდება: მენიუს განყოფილებაში „სოუსები და დანამატები“ ან კალათაში.',
+      en: 'Soy sauce, ginger, wasabi and training chopsticks are sold separately: in the “Sauces & extras” menu section or in the cart.',
     },
   },
   {
@@ -91,6 +92,19 @@ export const FAQ: Array<{ icon: string; q: Record<Language, string>; a: Record<L
       ru: 'Доставка — только онлайн картой Visa или Mastercard: заказ и доставка оплачиваются сразу. Самовывоз — картой онлайн либо наличными или картой при получении.',
       ka: 'მიტანა — მხოლოდ ონლაინ, Visa ან Mastercard ბარათით: შეკვეთისა და მიტანის საფასური ერთად, წინასწარ იხდება. გატანა — ონლაინ ბარათით, ან ადგილზე ნაღდი ფულით ან ბარათით.',
       en: 'Delivery: online by Visa or Mastercard only, with the order and delivery paid together upfront. Pickup: online by card, or in cash or by card when you collect.',
+    },
+  },
+  {
+    icon: '🚕',
+    q: {
+      ru: 'Кто привезёт мой заказ?',
+      ka: 'ვინ მოიტანს ჩემს შეკვეთას?',
+      en: 'Who brings my order?',
+    },
+    a: {
+      ru: `Заказ привезёт Яндекс Такси, а не курьер ресторана. Доставка по Батуми стоит ${DELIVERY_FEE} GEL, она оплачивается онлайн вместе с заказом.`,
+      ka: `შეკვეთას მოიტანს Yandex Taxi და არა რესტორნის კურიერი. მიტანა ბათუმში ღირს ${DELIVERY_FEE} GEL და ონლაინ, შეკვეთასთან ერთად იხდება.`,
+      en: `Yandex Taxi brings your order, not a restaurant courier. Delivery across Batumi costs ${DELIVERY_FEE} GEL and is paid online together with the order.`,
     },
   },
   {

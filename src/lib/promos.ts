@@ -17,7 +17,7 @@ export const CARD_PAYMENT_PUBLIC = true;
 /** Flat delivery fee (GEL), whatever the order total */
 export const DELIVERY_FEE = 5;
 
-/** One free roll from this subtotal (GEL); the restaurant picks which roll. Sets don't count toward it. */
+/** One free roll from this subtotal (GEL); the restaurant picks which roll. Sets and the delivery fee don't count toward it. */
 export const GIFT_ROLL_FROM = 100;
 
 /** The "Sets" menu category (matched by its slug/name, in any language) */
@@ -37,7 +37,7 @@ export const BIRTHDAY_DAYS_AFTER = 3;
 
 /**
  * "Sauces and extras" (chopsticks, wasabi, soy sauce, sauces): not included in the dish price,
- * so they're offered in the cart instead of the catalog.
+ * so they're offered in the cart too, not only in their own section at the end of the catalog.
  */
 export function isExtrasCategory(category: { slug: string; name: { ru: string; en: string } }): boolean {
   return /sauce|extra|соус|добав/i.test(`${category.slug} ${category.name.en} ${category.name.ru}`);

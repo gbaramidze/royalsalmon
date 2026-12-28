@@ -170,7 +170,7 @@ function DeliveryMap({
       const start = courierRef.current || restaurant;
       routeRef.current = L.polyline([start, destination], { color: '#33BEBF', weight: 5, opacity: 0.85, lineCap: 'round', lineJoin: 'round' }).addTo(map);
       courierMarkerRef.current = L.marker(start, {
-        icon: L.divIcon({ html: '<div class="tracking-pin tracking-pin--courier">🛵</div>', className: '', iconSize: [38, 38], iconAnchor: [19, 19] }),
+        icon: L.divIcon({ html: '<div class="tracking-pin tracking-pin--courier">🚕</div>', className: '', iconSize: [38, 38], iconAnchor: [19, 19] }),
         zIndexOffset: 1000,
       }).addTo(map);
 
@@ -544,7 +544,7 @@ export default function TrackingView({ orderId, editMode = false, paymentReturn 
 
             {delivery && (
               <>
-                <h1 className="tracking-title">Курьер в пути</h1>
+                <h1 className="tracking-title">Яндекс Такси везёт ваш заказ</h1>
                 <ProgressRing progress={delivery.progress} minutes={delivery.remainingMinutes} />
                 {order.destination ? (
                   <DeliveryMap
@@ -557,7 +557,7 @@ export default function TrackingView({ orderId, editMode = false, paymentReturn 
                   <p className="tracking-subtitle">Точка на карте не была указана, поэтому показываем только время.</p>
                 )}
                 {!delivery.isLive && (
-                  <p className="tracking-note">Положение курьера и время рассчитаны примерно.</p>
+                  <p className="tracking-note">Положение машины и время рассчитаны примерно.</p>
                 )}
               </>
             )}

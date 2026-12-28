@@ -12,7 +12,7 @@ const RESTIQ_API_KEY = process.env.RESTIQ_API_KEY || '';
 const round2 = (value: number) => Math.round(value * 100) / 100;
 
 /** Line added to the order when it qualifies for the gift roll (the restaurant picks the roll) */
-export const GIFT_NOTE = `🎁 Подарок: 1 ролл на выбор ресторана (заказ от ${GIFT_ROLL_FROM} GEL без учёта сетов)`;
+export const GIFT_NOTE = `🎁 Подарок: 1 ролл на выбор ресторана (заказ от ${GIFT_ROLL_FROM} GEL без учёта сетов и доставки)`;
 
 export class OrderValidationError extends Error {}
 

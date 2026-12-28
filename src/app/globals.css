@@ -348,6 +348,13 @@ body {
   color: var(--color-primary);
 }
 
+/* No room for a sixth link on narrow desktops: the category chips and side menu still have it */
+@media (max-width: 1023px) {
+  .desktop-nav-link--extras {
+    display: none;
+  }
+}
+
 .app-header__actions {
   display: flex;
   align-items: center;
@@ -561,6 +568,30 @@ body {
 .promo-desc {
   font-size: 13px;
   color: #a4bac7;
+}
+
+/* What doesn't count toward the gift: larger than the line above so it isn't missed */
+.promo-note {
+  margin-top: 6px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: #fff;
+}
+
+/* "Brought by Yandex Taxi, not a courier" */
+.taxi-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid #FFE082;
+  border-radius: 12px;
+  background: #FFF9E6;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: #664D03;
 }
 
 /* ==========================================================================

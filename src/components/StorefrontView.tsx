@@ -148,6 +148,8 @@ export default function StorefrontView({ initialCategories, cardPaymentEnabled =
   const [otpError, setOtpError] = useState<string | null>(null);
   const [otpHintCode, setOtpHintCode] = useState<string | null>(null);
   const [telegramDeepLink, setTelegramDeepLink] = useState('');
+  // The bot already knows this phone's chat and sent the code there; otherwise the customer opens the bot first
+  const [isOtpInTelegram, setIsOtpInTelegram] = useState(false);
 
   // Drawer Menu & Info Modals
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
@@ -327,8 +329,7 @@ export default function StorefrontView({ initialCategories, cardPaymentEnabled =
     return () => window.removeEventListener('scroll', handleScrollDirection);
   }, [searchQuery]);
 
-  // Sauces, chopsticks, wasabi etc. aren't in the dish price: offered in the cart, not in the catalog
-  const menuCategories = useMemo(() => categories.filter(cat => !isExtrasCategory(cat)), [categories]);
+  // Sauces, chopsticks, wasabi etc. aren't in the dish price: offered in the cart and as the last catalog section
   const extraItems = useMemo(
     () =>
       categories
@@ -342,6 +343,17 @@ export default function StorefrontView({ initialCategories, cardPaymentEnabled =
     [categories]
   );
   const extraIds = useMemo(() => new Set(extraItems.map(item => item.itemId)), [extraItems]);
+  const menuCategories = useMemo(() => {
+    const dishes = categories.filter(cat => !isExtrasCategory(cat));
+    const extras = categories.find(isExtrasCategory);
+    if (!extras || extraItems.length === 0) return dishes;
+    const name = {
+      ru: getTranslation('ru', 'extrasCategory'),
+      ka: getTranslation('ka', 'extrasCategory'),
+      en: getTranslation('en', 'extrasCategory'),
+    };
+    return [...dishes, { ...extras, name, items: extraItems }];
+  }, [categories, extraItems]);
 
   // Real-time search filter across categories and products
   const displayCategories = useMemo(() => {
@@ -350,6 +362,9 @@ export default function StorefrontView({ initialCategories, cardPaymentEnabled =
 
     return menuCategories
       .map(cat => {
+        // The POS has sauce names in English only: "соус" must still find them
+        if (isExtrasCategory(cat) && Object.values(cat.name).some(name => name.toLowerCase().includes(q))) return cat;
+
         const matchingItems = cat.items.filter(item => {
           const nameRu = (item.name.ru || '').toLowerCase();
           const nameKa = (item.name.ka || '').toLowerCase();
@@ -708,6 +723,7 @@ export default function StorefrontView({ initialCategories, cardPaymentEnabled =
       if (data?.success) {
         setIsOtpSent(true);
         if (data.deepLink) setTelegramDeepLink(data.deepLink);
+        setIsOtpInTelegram(Boolean(data.sentDirectly));
         if (data.code) setOtpHintCode(data.code);
       } else {
         setOtpError(data?.error || (lang === 'ru' ? 'Не удалось отправить код' : 'Failed to send code'));
@@ -1074,7 +1090,7 @@ export default function StorefrontView({ initialCategories, cardPaymentEnabled =
                 <a 
                   key={cat.id}
                   href={`#section-${cat.slug}`} 
-                  className="desktop-nav-link" 
+                  className={`desktop-nav-link ${isExtrasCategory(cat) ? 'desktop-nav-link--extras' : ''}`}
                   onClick={(e) => { e.preventDefault(); scrollToCategory(cat.slug); }}
                 >
                   {cat.name[lang] || cat.name.en}
@@ -1128,6 +1144,13 @@ export default function StorefrontView({ initialCategories, cardPaymentEnabled =
           </div>
         </div>
 
+        {DELIVERY_AVAILABLE && deliveryMode === 'delivery' && (
+          <div className="taxi-note" style={{ marginTop: 10 }}>
+            <span aria-hidden="true">🚕</span>
+            <span>{t('deliveryByTaxi')}</span>
+          </div>
+        )}
+
         {!DELIVERY_AVAILABLE && (
           <div style={{ background: '#FFF9E6', border: '1px solid #FFE082', borderRadius: 12, padding: '10px 12px', margin: '10px 0 0', fontSize: 13, color: '#664D03' }}>
             🏬 {t('deliveryPausedNotice')}
@@ -1150,6 +1173,7 @@ export default function StorefrontView({ initialCategories, cardPaymentEnabled =
               <span className="promo-tag">{t('bannerTag')}</span>
               <div className="promo-title">{t('bannerTitle')}</div>
               <div className="promo-desc">{t('bannerSubtitle')}</div>
+              <div className="promo-note">{t('giftDeliveryNote')}</div>
             </div>
             <div style={{ fontSize: 44, opacity: 0.9 }}>🍣</div>
           </div>
@@ -1246,7 +1270,8 @@ export default function StorefrontView({ initialCategories, cardPaymentEnabled =
                     const size = item.itemSizes[0];
                     const price = size.prices[0].price;
                     const inCart = cart[item.itemId]?.quantity || 0;
-                    const imageSrc = size.buttonImage?.src || NO_PHOTO_IMAGE;
+                    const isExtra = extraIds.has(item.itemId);
+                    const imageSrc = isExtra ? extraImage(item) : size.buttonImage?.src || NO_PHOTO_IMAGE;
 
                     return (
                       <article 
@@ -1280,7 +1305,7 @@ export default function StorefrontView({ initialCategories, cardPaymentEnabled =
                         </div>
 
                         <div className="product-details">
-                          <h3 className="product-heading">{item.name[lang] || item.name.en}</h3>
+                          <h3 className="product-heading" style={isExtra ? { textTransform: 'capitalize' } : undefined}>{item.name[lang] || item.name.en}</h3>
                           {size.portionWeightGrams > 0 && (
                             <div className="product-weight-text">{t('portionWeight', { w: size.portionWeightGrams })}</div>
                           )}
@@ -1438,7 +1463,7 @@ export default function StorefrontView({ initialCategories, cardPaymentEnabled =
                 <div className="bottom-sheet__header">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img 
-                    src={selectedProduct.itemSizes[0].buttonImage?.src || NO_PHOTO_IMAGE} 
+                    src={extraIds.has(selectedProduct.itemId) ? extraImage(selectedProduct) : selectedProduct.itemSizes[0].buttonImage?.src || NO_PHOTO_IMAGE} 
                     alt={selectedProduct.name[lang] || selectedProduct.name.en}
                     className="bottom-sheet__img"
                     loading="lazy"
@@ -1463,9 +1488,9 @@ export default function StorefrontView({ initialCategories, cardPaymentEnabled =
                     </div>
                   )}
 
-                  <h1 className="bottom-sheet__title">{selectedProduct.name[lang] || selectedProduct.name.en}</h1>
+                  <h1 className="bottom-sheet__title" style={extraIds.has(selectedProduct.itemId) ? { textTransform: 'capitalize' } : undefined}>{selectedProduct.name[lang] || selectedProduct.name.en}</h1>
                   <p className="bottom-sheet__desc">
-                    {selectedProduct.description[lang] || selectedProduct.description.en || t('defaultProductDesc')}
+                    {selectedProduct.description[lang] || selectedProduct.description.en || (extraIds.has(selectedProduct.itemId) ? '' : t('defaultProductDesc'))}
                   </p>
 
                   {/* Nutrition Accordion (КБЖУ) - only if present in API */}
@@ -1550,7 +1575,7 @@ export default function StorefrontView({ initialCategories, cardPaymentEnabled =
                 </div>
               ) : (
                 <>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginBottom: 18 }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginBottom: cartEntries.some(({ item }) => !extraIds.has(item.itemId)) ? 18 : 0 }}>
                     {cartEntries.filter(({ item }) => !extraIds.has(item.itemId)).map(({ item, quantity, modifier }) => {
                       const itemImg = item.itemSizes[0].buttonImage?.src || NO_PHOTO_IMAGE;
                       return (
@@ -1657,6 +1682,16 @@ export default function StorefrontView({ initialCategories, cardPaymentEnabled =
                           );
                         })}
                       </div>
+                      {/* The strip scrolls sideways, so name what was added (e.g. a sauce picked in the catalog) */}
+                      {cartEntries.some(({ item }) => extraIds.has(item.itemId)) && (
+                        <div style={{ fontSize: 13, color: '#664D03', marginTop: 8 }}>
+                          <b>{t('extrasAdded')}</b>{' '}
+                          {cartEntries
+                            .filter(({ item }) => extraIds.has(item.itemId))
+                            .map(({ item, quantity }) => `${(item.name[lang] || item.name.en).trim()} × ${quantity}`)
+                            .join(', ')}
+                        </div>
+                      )}
                     </div>
                   )}
 
@@ -1667,6 +1702,9 @@ export default function StorefrontView({ initialCategories, cardPaymentEnabled =
                       {isGiftEligible
                         ? t('giftIncluded')
                         : t('giftAddMore', { sum: Math.ceil((GIFT_ROLL_FROM - giftSubtotal) * 100) / 100, from: GIFT_ROLL_FROM })}
+                      {!isGiftEligible && (
+                        <span style={{ display: 'block', marginTop: 4, fontSize: 15, lineHeight: 1.35 }}>{t('giftDeliveryNote')}</span>
+                      )}
                     </span>
                   </div>
 
@@ -1910,7 +1948,9 @@ export default function StorefrontView({ initialCategories, cardPaymentEnabled =
                               <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
                                 {verificationMethod === 'sms'
                                   ? (lang === 'ru' ? 'Введите 4-значный проверочный код из СМС:' : 'Enter 4-digit code from SMS:')
-                                  : (lang === 'ru' ? 'Введите 4-значный проверочный код из Telegram:' : 'Enter 4-digit code from Telegram:')}
+                                  : !isOtpInTelegram
+                                    ? t('telegramOpenBotHint')
+                                    : (lang === 'ru' ? 'Введите 4-значный проверочный код из Telegram:' : 'Enter 4-digit code from Telegram:')}
                               </div>
 
                               <div className="telegram-otp-inputs-row">
@@ -2117,6 +2157,10 @@ export default function StorefrontView({ initialCategories, cardPaymentEnabled =
                     {/* 3. If Delivery: Address Input with Map Toggle and Leaflet Map */}
                     {deliveryMode === 'delivery' ? (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                        <div className="taxi-note">
+                          <span aria-hidden="true">🚕</span>
+                          <span>{t('deliveryByTaxi')}</span>
+                        </div>
                         <div>
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                             <label style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)' }}>
@@ -2702,6 +2746,9 @@ export default function StorefrontView({ initialCategories, cardPaymentEnabled =
                     <p style={{ fontSize: 13, color: 'var(--text-main)' }}>
                       {t('bannerSubtitle')}
                     </p>
+                    <p style={{ fontSize: 15, fontWeight: 600, lineHeight: 1.35, marginTop: 4, color: 'var(--text-main)' }}>
+                      {t('giftDeliveryNote')}
+                    </p>
                   </div>
                   <div style={{ background: 'var(--bg-muted)', padding: 14, borderRadius: 12, border: '1px solid var(--border-subtle)' }}>
                     <div style={{ fontWeight: 700, marginBottom: 4 }}>🎂 {t('birthdayPromoTitle', { p: BIRTHDAY_DISCOUNT_PERCENT })}</div>
@@ -2714,7 +2761,7 @@ export default function StorefrontView({ initialCategories, cardPaymentEnabled =
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                   <div style={{ background: 'var(--color-primary-subtle)', padding: 14, borderRadius: 12, border: '1px solid rgba(51, 190, 191, 0.3)' }}>
                     <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--color-primary)', marginBottom: 4 }}>
-                      🚚 {t('deliveryTitle', { fee: DELIVERY_FEE })}
+                      🚕 {t('deliveryTitle', { fee: DELIVERY_FEE })}
                     </div>
                     <p style={{ fontSize: 13, color: 'var(--text-main)' }}>
                       {DELIVERY_AVAILABLE ? t('deliveryDesc', { fee: DELIVERY_FEE }) : t('deliveryPausedNotice')}

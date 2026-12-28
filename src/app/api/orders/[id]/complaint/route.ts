@@ -8,7 +8,7 @@ import {
   saveComplaintPhoto,
   toTrackingView,
 } from '@/lib/orders';
-import { sendTelegramMessage, sendTelegramPhoto, TELEGRAM_STAFF_CHAT_ID } from '@/lib/telegram';
+import { sendStaffComplaint } from '@/lib/telegram';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,8 +20,6 @@ const PHOTO_EXTENSIONS: Record<string, string> = {
   'image/png': 'png',
   'image/webp': 'webp',
 };
-
-const escapeHtml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 // Customer report about a delivered order: multipart form with `description`, `items` (indexes) and `photos`
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -85,21 +83,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     return NextResponse.json({ success: false, error: 'Заказ не найден' }, { status: 404 });
   }
 
-  // Forward to the staff chat when one is configured
-  if (TELEGRAM_STAFF_CHAT_ID) {
-    await sendTelegramMessage(
-      TELEGRAM_STAFF_CHAT_ID,
-      `⚠️ <b>Жалоба по заказу #${escapeHtml(order.orderNumber)}</b>\n\n` +
-      `Клиент: <b>${escapeHtml(order.customerName)}</b>\n` +
-      `Телефон: <code>${escapeHtml(order.customerPhone)}</code>\n` +
-      (itemNames.length ? `Позиции:\n${itemNames.map(n => `• ${escapeHtml(n)}`).join('\n')}\n` : '') +
-      `\n📝 ${escapeHtml(description)}` +
-      (photos.length ? `\n\n📷 Фото: ${photos.length}` : '')
-    );
-    for (const photo of photos) {
-      await sendTelegramPhoto(TELEGRAM_STAFF_CHAT_ID, photo.content, photo.type, `Заказ #${order.orderNumber}`);
-    }
-  }
+  await sendStaffComplaint(order, complaint, photos);
 
   return NextResponse.json({ success: true, order: toTrackingView(updated) });
 }
