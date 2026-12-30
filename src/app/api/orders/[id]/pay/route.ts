@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { getOrder, markOrderPaymentPending } from '@/lib/orders';
 import { createFlittPayment, onlinePaymentsConfigured } from '@/lib/payments/flitt';
+import { HOLIDAY_CLOSED_MESSAGE, isClosedForHolidays } from '@/lib/holidays';
+import type { Language } from '@/types';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,6 +19,13 @@ export async function POST(req: Request, { params }: RouteContext) {
     return NextResponse.json({ success: false, error: 'Оплата картой сейчас недоступна' }, { status: 503 });
   }
 
+  const { lang } = await req.json().catch(() => ({}));
+  const language: Language = lang === 'ka' || lang === 'en' ? lang : 'ru';
+  // Paying sends the order to the kitchen, so it waits for the days off to end too
+  if (isClosedForHolidays()) {
+    return NextResponse.json({ success: false, closed: true, error: HOLIDAY_CLOSED_MESSAGE[language] }, { status: 409 });
+  }
+
   const { id } = await params;
   const order = await getOrder(id);
   if (!order) return NextResponse.json({ success: false, error: 'Order not found' }, { status: 404 });
@@ -28,13 +37,12 @@ export async function POST(req: Request, { params }: RouteContext) {
     return NextResponse.json({ success: false, error: 'Заказ устарел — оформите новый на сайте' }, { status: 409 });
   }
 
-  const { lang } = await req.json().catch(() => ({}));
   try {
     const payment = await createFlittPayment({
       orderId: order.id,
       orderNumber: order.orderNumber,
       amountGEL: order.total,
-      language: lang === 'ka' || lang === 'en' ? lang : 'ru',
+      language,
     });
     await markOrderPaymentPending(order.id);
     return NextResponse.json({ success: true, paymentUrl: payment.url });

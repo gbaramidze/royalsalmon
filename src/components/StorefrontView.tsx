@@ -42,7 +42,9 @@ import {
   isSetCategory,
 } from '@/lib/promos';
 import { FAQ } from '@/lib/faq';
+import { HOLIDAY_CLOSED_MESSAGE, isClosedForHolidays } from '@/lib/holidays';
 import { RoyalSalmonLogo } from '@/components/RoyalSalmonLogo';
+import HolidayHours from '@/components/HolidayHours';
 import NewYearCountdown from '@/components/NewYearCountdown';
 import { PaymentBadges, VisaLogo, MastercardLogo } from '@/components/PaymentLogos';
 import AddressMapPicker from '@/components/AddressMapPicker';
@@ -68,9 +70,11 @@ interface StorefrontViewProps {
   initialCategories: ItemCategory[];
   /** Flitt keys are set on the server: online card payment is offered */
   cardPaymentEnabled?: boolean;
+  /** New Year opening hours at the top of the page (decided on the server by date) */
+  showHolidayHours?: boolean;
 }
 
-export default function StorefrontView({ initialCategories, cardPaymentEnabled = false }: StorefrontViewProps) {
+export default function StorefrontView({ initialCategories, cardPaymentEnabled = false, showHolidayHours = false }: StorefrontViewProps) {
   // Before the public launch card payment is offered only on links with ?test=card (kept for this browser tab)
   const [cardTestMode, setCardTestMode] = useState(false);
   const CARD_PAYMENT_ENABLED = cardPaymentEnabled && (CARD_PAYMENT_PUBLIC || cardTestMode);
@@ -125,6 +129,21 @@ export default function StorefrontView({ initialCategories, cardPaymentEnabled =
   const [preferredPayment, setPaymentMethod] = useState<PaymentMethod>(CARD_PAYMENT_ENABLED ? 'card_online' : 'cash');
   const paymentMethod: PaymentMethod = deliveryMode === 'delivery' ? 'card_online' : preferredPayment;
   const [isPaying, setIsPaying] = useState(false);
+
+  // Days off: no checkout. Rechecked while the page is open; the server refuses such orders by its own clock
+  const [ordersClosed, setOrdersClosed] = useState(false);
+  useEffect(() => {
+    const check = () => setOrdersClosed(isClosedForHolidays());
+    check();
+    const id = window.setInterval(check, 30_000);
+    return () => window.clearInterval(id);
+  }, []);
+  const ordersClosedNotice = (
+    <div className="orders-closed-note" role="status">
+      <span aria-hidden="true">🎄</span>
+      <span>{HOLIDAY_CLOSED_MESSAGE[lang]}</span>
+    </div>
+  );
   const [confirmedOrder, setConfirmedOrder] = useState<Order | null>(null);
   // Opened as the bot's Mini App: signed Telegram data, phone confirmed by sharing the contact
   const [tgInitData, setTgInitData] = useState('');
@@ -921,6 +940,11 @@ export default function StorefrontView({ initialCategories, cardPaymentEnabled =
           })
         });
         const data = await res.json().catch(() => null);
+        if (data?.closed) {
+          setIsPaying(false);
+          alert(data.error);
+          return;
+        }
         if (!res.ok || !data?.success) {
           throw new Error(data?.error || `HTTP ${res.status}`);
         }
@@ -1114,6 +1138,8 @@ export default function StorefrontView({ initialCategories, cardPaymentEnabled =
 
       {/* Main Content Area */}
       <div className="site-container">
+
+        {showHolidayHours && <HolidayHours lang={lang} />}
 
         {/* 3. Delivery / Pickup Tabs & Address Selector */}
         <div className="order-settings-row">
@@ -1730,17 +1756,19 @@ export default function StorefrontView({ initialCategories, cardPaymentEnabled =
 
             {cartEntries.length > 0 && (
               <div style={{ padding: 16, borderTop: '1px solid var(--border-subtle)', flexShrink: 0, background: 'var(--bg-surface)' }}>
-                <button 
-                  className="bottom-cta-add-btn" 
-                  onClick={() => {
-                    setIsCartOpen(false);
-                    setIsCheckoutOpen(true);
-                    setCheckoutStep(isPhoneVerified ? 2 : 1);
-                  }}
-                >
-                  <span>{t('checkoutButton')}</span>
-                  <span>{total} GEL</span>
-                </button>
+                {ordersClosed ? ordersClosedNotice : (
+                  <button 
+                    className="bottom-cta-add-btn" 
+                    onClick={() => {
+                      setIsCartOpen(false);
+                      setIsCheckoutOpen(true);
+                      setCheckoutStep(isPhoneVerified ? 2 : 1);
+                    }}
+                  >
+                    <span>{t('checkoutButton')}</span>
+                    <span>{total} GEL</span>
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -2349,16 +2377,18 @@ export default function StorefrontView({ initialCategories, cardPaymentEnabled =
 
                 {/* Step 2 Bottom Payment Button */}
                 <div style={{ padding: 16, borderTop: '1px solid var(--border-subtle)', flexShrink: 0, background: 'var(--bg-surface)' }}>
-                  <button 
-                    className="bottom-cta-add-btn" 
-                    disabled={isPaying}
-                    onClick={handleProcessBankPayment}
-                  >
-                    <span>{paymentMethod === 'cash'
-                      ? (lang === 'ru' ? 'Оформить заказ' : lang === 'ka' ? 'შეკვეთის გაფორმება' : 'Place order')
-                      : isPaying ? 'Соединение с банком...' : t('proceedToBank', { amount: total })}</span>
-                    <span>{total} GEL</span>
-                  </button>
+                  {ordersClosed ? ordersClosedNotice : (
+                    <button 
+                      className="bottom-cta-add-btn" 
+                      disabled={isPaying}
+                      onClick={handleProcessBankPayment}
+                    >
+                      <span>{paymentMethod === 'cash'
+                        ? (lang === 'ru' ? 'Оформить заказ' : lang === 'ka' ? 'შეკვეთის გაფორმება' : 'Place order')
+                        : isPaying ? 'Соединение с банком...' : t('proceedToBank', { amount: total })}</span>
+                      <span>{total} GEL</span>
+                    </button>
+                  )}
                   <p style={{ fontSize: 11, lineHeight: 1.45, color: 'var(--text-muted)', textAlign: 'center', margin: '8px 0 0' }}>
                     {lang === 'ru' ? 'Оформляя заказ, вы соглашаетесь с ' : lang === 'ka' ? 'შეკვეთის გაფორმებით ეთანხმებით ' : 'By placing an order you agree to the '}
                     <Link href={`/terms?lang=${lang}`} target="_blank" style={{ color: 'inherit', textDecoration: 'underline' }}>

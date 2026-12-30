@@ -303,7 +303,7 @@ export const translations = {
     deliveryByTaxi: "Your order is brought by Yandex Taxi, not by a restaurant courier",
     telegramOpenBotHint: "Open the bot with the button below and press Start: it will send you the code. Enter it here:",
     brandName: "Royal Salmon",
-    announcement: "Don't forget to order soy sauce, ginger, wasabi and chopsticks! They are not included in sets.",
+    announcement: "Don't forget to order soy sauce, ginger, wasabi and chopsticks! They are not included in sets or rolls.",
     delivery: "Delivery",
     pickup: "Takeaway",
     changeAddress: "Set Address",

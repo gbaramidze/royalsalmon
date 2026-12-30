@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { saveOrder } from '@/lib/orders';
+import { HOLIDAY_CLOSED_MESSAGE, isClosedForHolidays } from '@/lib/holidays';
 import { CARD_PAYMENT_PUBLIC, DELIVERY_ENABLED } from '@/lib/promos';
 import { normalizeOrder, OrderValidationError } from '@/lib/posOrders';
 import { Order } from '@/types';
@@ -26,6 +27,11 @@ export async function POST(req: Request) {
         success: false,
         error: 'Order data is missing required fields'
       }, { status: 400 });
+    }
+
+    if (isClosedForHolidays()) {
+      const closedLang = LANGS.find(l => l === orderData.lang) ?? 'ru';
+      return NextResponse.json({ success: false, closed: true, error: HOLIDAY_CLOSED_MESSAGE[closedLang] }, { status: 409 });
     }
 
     if (!DELIVERY_ENABLED && orderData.deliveryType === 'delivery') {

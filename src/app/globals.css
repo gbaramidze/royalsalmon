@@ -3383,6 +3383,45 @@ button.tracking-call-btn:disabled {
   .legal-logo { display: none; }
 }
 
+/* ===== New Year opening hours ===== */
+.holiday-hours {
+  margin: 14px 0 0;
+  padding: 14px 16px;
+  border-radius: 20px;
+  background: linear-gradient(160deg, #1C4A36, #12352A);
+  color: #FFFFFF;
+  font-variant-numeric: lining-nums;
+}
+.holiday-hours__title { font-size: 17px; font-weight: 900; line-height: 1.2; }
+.holiday-hours__rows { margin-top: 10px; display: grid; gap: 6px; }
+.holiday-hours__row {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+  font-size: 16px; font-weight: 700;
+}
+.holiday-hours__row dd {
+  font-size: 18px; font-weight: 900; white-space: nowrap;
+  color: #F5D58A;
+}
+@media (min-width: 768px) {
+  .holiday-hours {
+    display: flex; align-items: center; justify-content: space-between; gap: 24px;
+    padding: 16px 24px;
+  }
+  .holiday-hours__title { font-size: 20px; }
+  .holiday-hours__rows { margin-top: 0; display: flex; gap: 32px; }
+}
+
+/* Shown instead of the checkout button on days off */
+.orders-closed-note {
+  display: flex; align-items: flex-start; gap: 10px;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  background: #1C4A36;
+  color: #FFFFFF;
+  font-size: 15px; font-weight: 700; line-height: 1.4;
+  font-variant-numeric: lining-nums;
+}
+
 /* ===== New Year countdown banner ===== */
 .ny-banner {
   position: relative;
